@@ -1,0 +1,320 @@
+{
+  "name": "Hybrid Invoice with Repeating Header and Footer",
+  "description": "Fixed page that upgrades to hybrid pagination because it contains one paginating table: absolutely positioned header, multi-page item table, totals band below the table, and header/footer repeated on every generated page.",
+  "category": "finance",
+  "changelog": "Initial hybrid pagination example",
+  "schemaVersion": 2,
+  "layout": {
+    "unit": "mm",
+    "page": { "width": 210, "height": 297 },
+    "fonts": { "default": ["Noto Sans CJK SC"] },
+    "pages": [
+      {
+        "layout": "fixed",
+        "marginTop": 36,
+        "marginBottom": 12,
+        "marginLeft": 15,
+        "marginRight": 15,
+        "elements": [
+          {
+            "type": "text",
+            "x": 15,
+            "y": 8,
+            "w": 180,
+            "h": 5,
+            "content": "{{seller.name}}  ·  Invoice {{invoiceNo}}",
+            "size": 8,
+            "color": "#78716c",
+            "repeatOnPages": true,
+            "repeatLayer": "background"
+          },
+          {
+            "type": "text",
+            "x": 15,
+            "y": 286,
+            "w": 180,
+            "h": 5,
+            "content": "Thank you for your business  ·  {{currency}} {{subtotal | number:2}}",
+            "size": 8,
+            "align": "center",
+            "color": "#78716c",
+            "repeatOnPages": true,
+            "repeatLayer": "foreground"
+          },
+          {
+            "type": "image",
+            "x": 15,
+            "y": 17,
+            "w": 24,
+            "h": 12,
+            "src": "{{logo}}",
+            "fit": "contain"
+          },
+          {
+            "type": "stack",
+            "x": 43,
+            "y": 17,
+            "w": 152,
+            "direction": "vertical",
+            "gap": 1,
+            "children": [
+              {
+                "type": "text",
+                "content": "INVOICE",
+                "size": 17,
+                "weight": "bold",
+                "letterSpacing": 0.06,
+                "color": "#1f4d43"
+              },
+              {
+                "type": "text",
+                "content": "{{invoiceNo}}  ·  Issued {{issueDate}}",
+                "size": 8.5,
+                "color": "#57534e"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "x": 15,
+            "y": 32,
+            "w": 180,
+            "h": 5,
+            "content": "Bill to: {{buyer.name}}",
+            "size": 8.5,
+            "color": "#57534e"
+          },
+          {
+            "type": "table",
+            "id": "itemsTable",
+            "x": 15,
+            "y": 48,
+            "w": 180,
+            "h": 205,
+            "data": "items",
+            "paginate": true,
+            "repeatHeader": true,
+            "headerStyle": {
+              "fill": "#f5f2ec",
+              "color": "#1c1917",
+              "size": 8.5,
+              "weight": "bold",
+              "paddingX": 2.5,
+              "paddingY": 2.2
+            },
+            "rowStyle": {
+              "size": 9,
+              "paddingX": 2.5,
+              "paddingY": 2.2,
+              "stripeFill": "#faf8f4"
+            },
+            "columns": [
+              {
+                "header": "#",
+                "width": "auto",
+                "align": "center",
+                "cell": "{{_index}}"
+              },
+              {
+                "header": "Description",
+                "width": "3.2fr",
+                "align": "left",
+                "cell": "{{desc}}"
+              },
+              {
+                "header": "Qty",
+                "width": "0.7fr",
+                "align": "right",
+                "cell": "{{qty | number:0}}"
+              },
+              {
+                "header": "Unit Price",
+                "width": "1.2fr",
+                "align": "right",
+                "cell": "{{currency}} {{unitPrice | number:2}}"
+              },
+              {
+                "header": "Amount",
+                "width": "1.4fr",
+                "align": "right",
+                "cell": "{{currency}} {{amount | number:2}}"
+              }
+            ]
+          },
+          {
+            "type": "stack",
+            "x": 15,
+            "y": 257,
+            "w": 180,
+            "direction": "horizontal",
+            "gap": 8,
+            "children": [
+              {
+                "type": "stack",
+                "flex": 1,
+                "direction": "vertical",
+                "gap": 1,
+                "children": [
+                  {
+                    "type": "text",
+                    "content": "{{itemCount | number:0}} line items",
+                    "size": 8.5,
+                    "color": "#57534e"
+                  },
+                  {
+                    "type": "text",
+                    "content": "{{notes}}",
+                    "size": 8,
+                    "lineHeight": 1.5,
+                    "color": "#78716c",
+                    "visible": "{{notes}}"
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "direction": "vertical",
+                "gap": 1.5,
+                "padding": 3,
+                "fill": "#f8f6f2",
+                "radius": 1.5,
+                "children": [
+                  {
+                    "type": "text",
+                    "content": "TOTAL DUE: {{currency}} {{subtotal | number:2}}",
+                    "size": 11.5,
+                    "weight": "bold",
+                    "align": "right",
+                    "color": "#1f4d43"
+                  },
+                  {
+                    "type": "text",
+                    "content": "Payment terms: net 30",
+                    "size": 8,
+                    "align": "right",
+                    "color": "#57534e"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "variables": {
+    "invoiceNo": {
+      "type": "string",
+      "required": true,
+      "maxLength": 40,
+      "label": "Invoice No.",
+      "description": "Unique invoice number",
+      "default": "INV-2026-0042"
+    },
+    "issueDate": {
+      "type": "string",
+      "required": true,
+      "maxLength": 32,
+      "label": "Issue Date",
+      "description": "Invoice issue date (YYYY-MM-DD)",
+      "default": "2026-12-19"
+    },
+    "currency": {
+      "type": "string",
+      "required": true,
+      "enum": ["USD", "EUR", "GBP", "CNY"],
+      "label": "Currency",
+      "description": "ISO 4217 currency code",
+      "default": "USD"
+    },
+    "seller.name": {
+      "type": "string",
+      "required": true,
+      "maxLength": 100,
+      "label": "Seller Name",
+      "description": "Issuing company name, repeated in the page header",
+      "default": "Northwind Studio"
+    },
+    "buyer.name": {
+      "type": "string",
+      "required": true,
+      "maxLength": 100,
+      "label": "Buyer Name",
+      "description": "Customer or company billed",
+      "default": "Harbor Freight GmbH"
+    },
+    "logo": {
+      "type": "image",
+      "required": false,
+      "label": "Logo",
+      "description": "Logo image reference. Omit to use the builtin logo; at render time a dynamic value must be tmp:{batchId}/{fileId}.webp",
+      "default": "builtin:common/logo.svg"
+    },
+    "items": {
+      "type": "array",
+      "required": true,
+      "minItems": 1,
+      "maxItems": 200,
+      "label": "Line Items",
+      "description": "Invoice line items; large arrays paginate across pages",
+      "itemFields": {
+        "desc": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Description",
+          "description": "Item description"
+        },
+        "qty": {
+          "type": "number",
+          "required": true,
+          "min": 1,
+          "label": "Quantity",
+          "description": "Quantity (whole units)"
+        },
+        "unitPrice": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "label": "Unit Price",
+          "description": "Price per unit"
+        }
+      }
+    },
+    "notes": {
+      "type": "string",
+      "required": false,
+      "maxLength": 300,
+      "label": "Notes",
+      "description": "Optional note shown below the table; hidden when omitted or empty",
+      "default": "Goods remain the property of the seller until payment is received in full."
+    }
+  },
+  "computed": {
+    "row": {
+      "items": {
+        "amount": "round(qty * unitPrice, 2)"
+      }
+    },
+    "root": {
+      "subtotal": "round(sum(items, amount), 2)",
+      "itemCount": "count(items)"
+    }
+  },
+  "sampleData": {
+    "invoiceNo": "INV-2026-0042",
+    "issueDate": "2026-12-19",
+    "currency": "USD",
+    "seller": { "name": "Northwind Studio" },
+    "buyer": { "name": "Harbor Freight GmbH" },
+    "items": [
+      { "desc": "Industrial pressure sensor, 0-10 bar", "qty": 3, "unitPrice": 120 },
+      { "desc": "Stainless steel mounting bracket", "qty": 4, "unitPrice": 45 },
+      { "desc": "Calibration certificate and test report", "qty": 2, "unitPrice": 89.9 },
+      { "desc": "Shielded sensor cable, 5 m", "qty": 6, "unitPrice": 14.5 },
+      { "desc": "Junction box, IP67", "qty": 2, "unitPrice": 32 },
+      { "desc": "On-site commissioning, per day", "qty": 1, "unitPrice": 480 }
+    ],
+    "notes": "Goods remain the property of the seller until payment is received in full."
+  }
+}

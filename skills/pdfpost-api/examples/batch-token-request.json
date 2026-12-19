@@ -1,0 +1,14 @@
+{
+  "files": [
+    {
+      "clientRef": "product-photo-1",
+      "contentType": "image/webp",
+      "contentLength": 48120
+    },
+    {
+      "clientRef": "product-photo-2",
+      "contentType": "image/webp",
+      "contentLength": 22400
+    }
+  ]
+}

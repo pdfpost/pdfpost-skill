@@ -1,0 +1,381 @@
+{
+  "name": "Certificate of Achievement (Fixed Layout)",
+  "description": "A4-landscape certificate using absolute fixed coordinates, a gradient page background, a repeating background watermark, shrink-to-fit recipient text and an optional builtin seal image.",
+  "category": "general",
+  "changelog": "Initial fixed-layout certificate example",
+  "schemaVersion": 2,
+  "layout": {
+    "unit": "mm",
+    "page": {
+      "width": 297,
+      "height": 210
+    },
+    "fonts": {
+      "default": [
+        "Noto Sans CJK SC"
+      ]
+    },
+    "pages": [
+      {
+        "layout": "fixed",
+        "background": {
+          "fill": {
+            "type": "linear",
+            "angle": 45,
+            "stops": [
+              [
+                "#fffdf8",
+                0
+              ],
+              [
+                "#f3eee4",
+                1
+              ]
+            ]
+          }
+        },
+        "elements": [
+          {
+            "type": "text",
+            "id": "watermark",
+            "x": 62,
+            "y": 88,
+            "w": 173,
+            "h": 30,
+            "content": "CERTIFIED",
+            "size": 46,
+            "weight": "bold",
+            "align": "center",
+            "vAlign": "middle",
+            "letterSpacing": 0.35,
+            "color": "#d8d1c0",
+            "rotate": -16,
+            "repeatOnPages": true,
+            "repeatLayer": "background"
+          },
+          {
+            "type": "shape",
+            "shape": "rect",
+            "x": 0,
+            "y": 0,
+            "w": 297,
+            "h": 6,
+            "fill": "{{accent}}"
+          },
+          {
+            "type": "shape",
+            "shape": "rect",
+            "x": 0,
+            "y": 204,
+            "w": 297,
+            "h": 6,
+            "fill": "{{accent}}"
+          },
+          {
+            "type": "shape",
+            "shape": "rect",
+            "x": 13,
+            "y": 13,
+            "w": 271,
+            "h": 184,
+            "radius": 2.5,
+            "stroke": {
+              "color": "#b08d57",
+              "width": 0.6
+            }
+          },
+          {
+            "type": "shape",
+            "shape": "rect",
+            "x": 17,
+            "y": 17,
+            "w": 263,
+            "h": 176,
+            "radius": 1.5,
+            "stroke": {
+              "color": "#b08d57",
+              "width": 0.25
+            }
+          },
+          {
+            "type": "stack",
+            "direction": "vertical",
+            "align": "center",
+            "x": 38,
+            "y": 31,
+            "w": 221,
+            "gap": 4.6,
+            "children": [
+              {
+                "type": "text",
+                "content": "CERTIFICATE",
+                "size": 34,
+                "weight": "bold",
+                "letterSpacing": 0.32,
+                "color": "{{accent}}",
+                "align": "center"
+              },
+              {
+                "type": "text",
+                "content": "OF ACHIEVEMENT",
+                "size": 9.5,
+                "letterSpacing": 0.26,
+                "color": "#7a7266",
+                "align": "center"
+              },
+              {
+                "type": "stack",
+                "direction": "vertical",
+                "align": "center",
+                "padding": {
+                  "top": 1.5,
+                  "bottom": 1.5
+                },
+                "children": [
+                  {
+                    "type": "shape",
+                    "shape": "rect",
+                    "w": 52,
+                    "h": 0.6,
+                    "fill": "#b08d57"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "content": "This certifies that",
+                "size": 10,
+                "letterSpacing": 0.08,
+                "color": "#7a7266",
+                "align": "center"
+              },
+              {
+                "type": "text",
+                "w": 200,
+                "h": 20,
+                "content": "{{recipient}}",
+                "size": 36,
+                "weight": "bold",
+                "color": "{{accent}}",
+                "align": "center",
+                "vAlign": "middle",
+                "overflow": "shrink",
+                "minSize": 14
+              },
+              {
+                "type": "text",
+                "w": 210,
+                "align": "center",
+                "size": 12,
+                "lineHeight": 1.65,
+                "color": "#292524",
+                "content": [
+                  {
+                    "text": "has successfully completed the requirements of the "
+                  },
+                  {
+                    "text": "{{program}}",
+                    "weight": "bold",
+                    "color": "{{accent}}"
+                  },
+                  {
+                    "text": "{{#if distinction}} with distinction: {{distinction}}{{/if}}."
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "stack",
+            "direction": "horizontal",
+            "align": "end",
+            "x": 48,
+            "y": 148,
+            "w": 201,
+            "gap": 10,
+            "children": [
+              {
+                "type": "stack",
+                "flex": 1,
+                "direction": "vertical",
+                "align": "center",
+                "gap": 1.8,
+                "children": [
+                  {
+                    "type": "text",
+                    "w": 78,
+                    "h": 7,
+                    "content": "{{issuer}}",
+                    "size": 11.5,
+                    "weight": "bold",
+                    "align": "center",
+                    "vAlign": "middle",
+                    "overflow": "shrink"
+                  },
+                  {
+                    "type": "shape",
+                    "shape": "rect",
+                    "w": 78,
+                    "h": 0.3,
+                    "fill": "#44403c"
+                  },
+                  {
+                    "type": "text",
+                    "content": "ISSUER",
+                    "size": 7.5,
+                    "letterSpacing": 0.1,
+                    "color": "#7a7266",
+                    "align": "center"
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "w": 32,
+                "direction": "vertical",
+                "align": "center",
+                "children": [
+                  {
+                    "type": "image",
+                    "w": 27,
+                    "h": 27,
+                    "src": "{{seal}}",
+                    "fit": "contain",
+                    "rotate": -10,
+                    "visible": "{{showSeal}}"
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "flex": 1,
+                "direction": "vertical",
+                "align": "center",
+                "gap": 1.8,
+                "children": [
+                  {
+                    "type": "text",
+                    "w": 70,
+                    "h": 7,
+                    "content": "{{issueDate}}",
+                    "size": 11.5,
+                    "weight": "bold",
+                    "align": "center",
+                    "vAlign": "middle"
+                  },
+                  {
+                    "type": "shape",
+                    "shape": "rect",
+                    "w": 70,
+                    "h": 0.3,
+                    "fill": "#44403c"
+                  },
+                  {
+                    "type": "text",
+                    "content": "DATE",
+                    "size": 7.5,
+                    "letterSpacing": 0.1,
+                    "color": "#7a7266",
+                    "align": "center"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "x": 22,
+            "y": 188,
+            "w": 150,
+            "h": 5,
+            "content": "{{#if certNo}}Certificate No. {{certNo}}{{/if}}",
+            "size": 7.5,
+            "letterSpacing": 0.08,
+            "color": "#7a7266"
+          }
+        ]
+      }
+    ]
+  },
+  "variables": {
+    "recipient": {
+      "type": "string",
+      "required": true,
+      "maxLength": 60,
+      "label": "Recipient Name",
+      "description": "Name printed on the certificate",
+      "default": "Avery Lin"
+    },
+    "program": {
+      "type": "string",
+      "required": false,
+      "maxLength": 120,
+      "label": "Course / Program",
+      "description": "Program or course completed",
+      "default": "Applied Data Engineering"
+    },
+    "distinction": {
+      "type": "string",
+      "required": false,
+      "maxLength": 80,
+      "label": "Distinction (Optional)",
+      "description": "Optional honor shown when non-empty",
+      "default": "Magna Cum Laude"
+    },
+    "issuer": {
+      "type": "string",
+      "required": false,
+      "maxLength": 80,
+      "label": "Issuing Organization",
+      "description": "Organization issuing the certificate",
+      "default": "PDFPost Academy"
+    },
+    "issueDate": {
+      "type": "string",
+      "required": false,
+      "maxLength": 32,
+      "label": "Issue Date",
+      "description": "Issue date (YYYY-MM-DD)",
+      "default": "2026-12-19"
+    },
+    "certNo": {
+      "type": "string",
+      "required": false,
+      "maxLength": 32,
+      "label": "Certificate No.",
+      "description": "Optional certificate number",
+      "default": "CERT-2026-0117"
+    },
+    "showSeal": {
+      "type": "boolean",
+      "required": false,
+      "label": "Show Official Seal",
+      "description": "Set false to hide the seal image",
+      "default": true
+    },
+    "accent": {
+      "type": "color",
+      "required": false,
+      "label": "Accent Color",
+      "description": "Brand accent color",
+      "default": "#1f4d43"
+    },
+    "seal": {
+      "type": "image",
+      "required": false,
+      "label": "Seal Image",
+      "description": "Seal image reference. Omit to use the builtin official seal; at render time a dynamic value must be tmp:{batchId}/{fileId}.webp",
+      "default": "builtin:certificate/assets/seal.svg"
+    }
+  },
+  "sampleData": {
+    "recipient": "Avery Lin",
+    "program": "Applied Data Engineering",
+    "distinction": "Magna Cum Laude",
+    "issuer": "PDFPost Academy",
+    "issueDate": "2026-12-19",
+    "certNo": "CERT-2026-0117",
+    "showSeal": true,
+    "accent": "#1f4d43"
+  }
+}

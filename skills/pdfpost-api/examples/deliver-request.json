@@ -1,0 +1,32 @@
+{
+  "emailTemplateId": "E6fG1hI4jK9",
+  "to": "customs@harbor-freight.de",
+  "cc": ["ops@northwood-logistics.com"],
+  "replyTo": "customs-desk@northwood-logistics.com",
+  "data": {
+    "customerName": "Harbor Freight GmbH",
+    "invoiceNo": "CI-2026-0812",
+    "issueDate": "2026-12-15",
+    "currency": "USD",
+    "shipper": {
+      "name": "Shenzhen Northwood Trading Co., Ltd."
+    },
+    "consignee": {
+      "name": "Harbor Freight GmbH",
+      "taxId": "DE294817362"
+    },
+    "items": [
+      {
+        "desc": "Industrial Sensor",
+        "qty": 10,
+        "unitPrice": 45.5
+      }
+    ]
+  },
+  "attachments": [
+    {
+      "pdfTemplateId": "K7mN2pQ9xR4",
+      "filenameRule": "CI-{{invoiceNo}}.pdf"
+    }
+  ]
+}

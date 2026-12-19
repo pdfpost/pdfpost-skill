@@ -1,0 +1,59 @@
+{
+  "name": "Invoice notice with PDF attachments",
+  "description": "Sends a commercial invoice and a packing list rendered as dynamic PDF attachments.",
+  "mailBindingType": "rule",
+  "mailRoutingRuleId": "R2sT5uV8wX1",
+  "mailChannelId": null,
+  "subject": "Invoice {{invoiceNo}} for {{customerName}}",
+  "bodyFormat": "html",
+  "bodyContent": "<!doctype html>\n<html lang=\"en\">\n  <body style=\"margin:0;padding:24px;background:#f6f6f4;font-family:Arial,Helvetica,sans-serif;color:#1c1917;\">\n    <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e6e1d8;\">\n      <tr>\n        <td style=\"padding:24px;\">\n          <h1 style=\"margin:0 0 12px;font-size:20px;\">Invoice {{invoiceNo}}</h1>\n          <p style=\"margin:0 0 16px;line-height:1.5;\">Dear {{customerName}},</p>\n          <p style=\"margin:0 0 16px;line-height:1.5;\">Please find attached your commercial invoice and the matching packing list for invoice <strong>{{invoiceNo}}</strong>.</p>\n          <p style=\"margin:0;line-height:1.5;\">If anything looks incorrect, reply to this email and our documents team will correct it.</p>\n        </td>\n      </tr>\n    </table>\n  </body>\n</html>",
+  "variables": {
+    "customerName": {
+      "type": "string",
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120,
+      "description": "Buyer contact name used in the greeting"
+    },
+    "invoiceNo": {
+      "type": "string",
+      "required": true,
+      "minLength": 4,
+      "maxLength": 32,
+      "description": "Invoice number used in the subject and in both attachment filename rules"
+    }
+  },
+  "attachments": [
+    {
+      "pdfTemplateId": "K7mN2pQ9xR4",
+      "pdfVersionId": null,
+      "filenameRule": "Invoice-{{invoiceNo}}.pdf",
+      "dataPath": "invoice"
+    },
+    {
+      "pdfTemplateId": "P4kT8mR2wQ6",
+      "pdfVersionId": null,
+      "filenameRule": "Packing-List-{{invoiceNo}}.pdf",
+      "dataPath": "packing"
+    }
+  ],
+  "sampleData": {
+    "customerName": "Harbor Freight GmbH",
+    "invoiceNo": "INV-2026-0812",
+    "invoice": {
+      "consignee": {
+        "name": "Harbor Freight GmbH"
+      },
+      "amount": 12480.5,
+      "currency": "EUR"
+    },
+    "packing": {
+      "cartons": 24,
+      "grossWeightKg": 486.2,
+      "shipper": {
+        "name": "Northwood Logistics Co., Ltd."
+      }
+    }
+  },
+  "changelog": "Initial draft with invoice and packing-list attachments"
+}

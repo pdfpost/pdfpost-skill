@@ -1,0 +1,268 @@
+{
+  "name": "Minimal Invoice",
+  "description": "Compact one-page invoice with a fixed amount and an optional payment note. No computed formulas.",
+  "category": "finance",
+  "changelog": "Initial minimal invoice example",
+  "schemaVersion": 2,
+  "layout": {
+    "unit": "mm",
+    "page": { "width": 210, "height": 297 },
+    "fonts": { "default": ["Noto Sans CJK SC"] },
+    "pages": [
+      {
+        "layout": "flow",
+        "marginTop": 18,
+        "marginBottom": 18,
+        "marginLeft": 18,
+        "marginRight": 18,
+        "gap": 6,
+        "elements": [
+          {
+            "type": "text",
+            "content": "INVOICE",
+            "size": 24,
+            "weight": "bold",
+            "letterSpacing": 0.12,
+            "color": "#1c1917"
+          },
+          {
+            "type": "text",
+            "content": "{{invoiceNo}}  ·  Issued {{issueDate}}",
+            "size": 9.5,
+            "color": "#57534e"
+          },
+          {
+            "type": "shape",
+            "shape": "line",
+            "h": 0.4,
+            "stroke": { "color": "#1c1917", "width": 0.5 }
+          },
+          {
+            "type": "stack",
+            "direction": "horizontal",
+            "gap": 10,
+            "children": [
+              {
+                "type": "stack",
+                "flex": 1,
+                "direction": "vertical",
+                "gap": 1,
+                "children": [
+                  {
+                    "type": "text",
+                    "content": "FROM",
+                    "size": 7.5,
+                    "weight": "bold",
+                    "letterSpacing": 0.08,
+                    "color": "#78716c"
+                  },
+                  {
+                    "type": "text",
+                    "content": "{{seller.name}}",
+                    "size": 10.5,
+                    "weight": "semibold"
+                  },
+                  {
+                    "type": "text",
+                    "content": "{{seller.email}}",
+                    "size": 8.5,
+                    "color": "#57534e",
+                    "visible": "{{seller.email}}"
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "flex": 1,
+                "direction": "vertical",
+                "gap": 1,
+                "children": [
+                  {
+                    "type": "text",
+                    "content": "BILL TO",
+                    "size": 7.5,
+                    "weight": "bold",
+                    "letterSpacing": 0.08,
+                    "color": "#78716c"
+                  },
+                  {
+                    "type": "text",
+                    "content": "{{buyer.name}}",
+                    "size": 10.5,
+                    "weight": "semibold"
+                  },
+                  {
+                    "type": "text",
+                    "content": "{{buyer.address}}",
+                    "size": 8.5,
+                    "color": "#57534e",
+                    "visible": "{{buyer.address}}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "stack",
+            "direction": "horizontal",
+            "gap": 8,
+            "children": [
+              {
+                "type": "stack",
+                "flex": 1,
+                "direction": "vertical",
+                "gap": 1,
+                "children": [
+                  {
+                    "type": "text",
+                    "content": "AMOUNT DUE",
+                    "size": 7.5,
+                    "weight": "bold",
+                    "letterSpacing": 0.08,
+                    "color": "#78716c"
+                  },
+                  {
+                    "type": "text",
+                    "content": "Pay by {{dueDate}}",
+                    "size": 8.5,
+                    "color": "#57534e",
+                    "visible": "{{dueDate}}"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "flex": 1,
+                "content": "{{currency}} {{amount | number:2}}",
+                "size": 22,
+                "weight": "bold",
+                "align": "right",
+                "color": "#1c1917"
+              }
+            ]
+          },
+          {
+            "type": "shape",
+            "shape": "line",
+            "h": 0.3,
+            "stroke": { "color": "#e6e1d8", "width": 0.35 }
+          },
+          {
+            "type": "text",
+            "content": "{{note}}",
+            "size": 8.5,
+            "lineHeight": 1.5,
+            "color": "#57534e",
+            "visible": "{{note}}"
+          },
+          {
+            "type": "text",
+            "content": "Thank you for your business.",
+            "size": 8.5,
+            "align": "center",
+            "letterSpacing": 0.05,
+            "color": "#78716c"
+          }
+        ]
+      }
+    ]
+  },
+  "variables": {
+    "invoiceNo": {
+      "type": "string",
+      "required": true,
+      "maxLength": 40,
+      "label": "Invoice No.",
+      "description": "Unique invoice number",
+      "default": "INV-2026-0107"
+    },
+    "issueDate": {
+      "type": "string",
+      "required": true,
+      "maxLength": 32,
+      "label": "Issue Date",
+      "description": "Invoice issue date (YYYY-MM-DD)",
+      "default": "2026-12-19"
+    },
+    "dueDate": {
+      "type": "string",
+      "required": false,
+      "maxLength": 32,
+      "label": "Due Date",
+      "description": "Payment due date (YYYY-MM-DD); the due-date line is hidden when omitted or empty",
+      "default": "2027-01-18"
+    },
+    "currency": {
+      "type": "string",
+      "required": true,
+      "enum": ["USD", "EUR", "GBP", "CNY", "JPY"],
+      "label": "Currency",
+      "description": "ISO 4217 currency code",
+      "default": "USD"
+    },
+    "seller.name": {
+      "type": "string",
+      "required": true,
+      "maxLength": 100,
+      "label": "Seller Name",
+      "description": "Issuing company name",
+      "default": "Northwind Studio"
+    },
+    "seller.email": {
+      "type": "string",
+      "required": false,
+      "maxLength": 120,
+      "label": "Seller Email",
+      "description": "Billing contact email",
+      "default": "billing@northwind.example"
+    },
+    "buyer.name": {
+      "type": "string",
+      "required": true,
+      "maxLength": 100,
+      "label": "Buyer Name",
+      "description": "Customer or company billed",
+      "default": "Harbor Freight GmbH"
+    },
+    "buyer.address": {
+      "type": "string",
+      "required": false,
+      "maxLength": 200,
+      "label": "Buyer Address",
+      "description": "Billing address",
+      "default": "Am Sandtorkai 50, 20457 Hamburg, Germany"
+    },
+    "amount": {
+      "type": "number",
+      "required": true,
+      "min": 0,
+      "label": "Amount Due",
+      "description": "Total amount due in the selected currency",
+      "default": 1280.5
+    },
+    "note": {
+      "type": "string",
+      "required": false,
+      "maxLength": 400,
+      "label": "Payment Note",
+      "description": "Optional payment terms or thank-you note",
+      "default": "Payment is due within 30 days. Late payments accrue 1.5% monthly interest."
+    }
+  },
+  "sampleData": {
+    "invoiceNo": "INV-2026-0107",
+    "issueDate": "2026-12-19",
+    "dueDate": "2027-01-18",
+    "currency": "USD",
+    "seller": {
+      "name": "Northwind Studio",
+      "email": "billing@northwind.example"
+    },
+    "buyer": {
+      "name": "Harbor Freight GmbH",
+      "address": "Am Sandtorkai 50, 20457 Hamburg, Germany"
+    },
+    "amount": 1280.5,
+    "note": "Payment is due within 30 days. Late payments accrue 1.5% monthly interest."
+  }
+}

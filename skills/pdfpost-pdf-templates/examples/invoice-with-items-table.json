@@ -1,0 +1,500 @@
+{
+  "name": "Invoice with Line Items",
+  "description": "Flow-layout invoice with a full-width header band, item table, per-row computed amounts, tax and discount totals.",
+  "category": "finance",
+  "changelog": "Initial line-item invoice example with computed totals",
+  "schemaVersion": 2,
+  "layout": {
+    "unit": "mm",
+    "page": { "width": 210, "height": 297 },
+    "fonts": { "default": ["Noto Sans CJK SC"] },
+    "pages": [
+      {
+        "layout": "flow",
+        "marginTop": 16,
+        "marginBottom": 16,
+        "marginLeft": 16,
+        "marginRight": 16,
+        "gap": 5,
+        "elements": [
+          {
+            "type": "stack",
+            "id": "headerBanner",
+            "direction": "horizontal",
+            "align": "center",
+            "gap": 8,
+            "bleedX": true,
+            "bleedTop": true,
+            "fill": "{{accentColor}}",
+            "padding": { "top": 9, "right": 16, "bottom": 8, "left": 16 },
+            "children": [
+              {
+                "type": "stack",
+                "flex": 1,
+                "direction": "vertical",
+                "gap": 1.2,
+                "children": [
+                  {
+                    "type": "text",
+                    "content": "INVOICE",
+                    "size": 19,
+                    "weight": "bold",
+                    "letterSpacing": 0.06,
+                    "color": "#fffdf8"
+                  },
+                  {
+                    "type": "text",
+                    "content": "{{invoiceNo}}  ·  Issued {{issueDate}}",
+                    "size": 8.5,
+                    "color": "#fffdf8cc"
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "w": 52,
+                "direction": "vertical",
+                "align": "end",
+                "gap": 1.2,
+                "children": [
+                  {
+                    "type": "text",
+                    "content": "{{currency}}",
+                    "size": 11,
+                    "weight": "semibold",
+                    "align": "right",
+                    "color": "#fffdf8"
+                  },
+                  {
+                    "type": "text",
+                    "content": "Due {{dueDate}}",
+                    "size": 8,
+                    "align": "right",
+                    "color": "#fffdf8cc"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "stack",
+            "direction": "horizontal",
+            "gap": 10,
+            "children": [
+              {
+                "type": "stack",
+                "flex": 1,
+                "direction": "vertical",
+                "gap": 1,
+                "children": [
+                  {
+                    "type": "text",
+                    "content": "FROM",
+                    "size": 7.5,
+                    "weight": "bold",
+                    "letterSpacing": 0.08,
+                    "color": "#78716c"
+                  },
+                  {
+                    "type": "text",
+                    "content": "{{seller.name}}",
+                    "size": 10,
+                    "weight": "semibold"
+                  },
+                  {
+                    "type": "text",
+                    "content": "{{seller.address}}",
+                    "size": 8.5,
+                    "lineHeight": 1.5,
+                    "color": "#57534e",
+                    "visible": "{{seller.address}}"
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "flex": 1,
+                "direction": "vertical",
+                "gap": 1,
+                "children": [
+                  {
+                    "type": "text",
+                    "content": "BILL TO",
+                    "size": 7.5,
+                    "weight": "bold",
+                    "letterSpacing": 0.08,
+                    "color": "#78716c"
+                  },
+                  {
+                    "type": "text",
+                    "content": "{{buyer.name}}",
+                    "size": 10,
+                    "weight": "semibold"
+                  },
+                  {
+                    "type": "text",
+                    "content": "Tax ID: {{buyer.taxId}}",
+                    "size": 8.5,
+                    "color": "#1c1917",
+                    "visible": "{{buyer.taxId}}"
+                  },
+                  {
+                    "type": "text",
+                    "content": "{{buyer.address}}",
+                    "size": 8.5,
+                    "lineHeight": 1.5,
+                    "color": "#57534e",
+                    "visible": "{{buyer.address}}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "table",
+            "id": "itemsTable",
+            "data": "items",
+            "paginate": true,
+            "repeatHeader": true,
+            "headerStyle": {
+              "fill": "#f5f2ec",
+              "color": "#1c1917",
+              "size": 8,
+              "weight": "bold",
+              "paddingX": 2.5,
+              "paddingY": 2.2,
+              "borderBottom": { "color": "{{accentColor}}", "width": 0.5 }
+            },
+            "rowStyle": {
+              "size": 8.8,
+              "paddingX": 2.5,
+              "paddingY": 2.2
+            },
+            "columns": [
+              {
+                "header": "#",
+                "width": "auto",
+                "align": "center",
+                "cell": "{{_index}}"
+              },
+              {
+                "header": "SKU",
+                "width": "1fr",
+                "align": "left",
+                "cell": "{{sku | default:\"-\"}}"
+              },
+              {
+                "header": "Description",
+                "width": "3fr",
+                "align": "left",
+                "cell": "{{desc}}"
+              },
+              {
+                "header": "Qty",
+                "width": "0.7fr",
+                "align": "right",
+                "cell": "{{qty | number:0}}"
+              },
+              {
+                "header": "Discount",
+                "width": "0.9fr",
+                "align": "center",
+                "cell": "{{#if discountPct}}{{discountPct | number:0}}%{{/if}}"
+              },
+              {
+                "header": "Unit Price",
+                "width": "1.2fr",
+                "align": "right",
+                "cell": "{{currency}} {{unitPrice | number:2}}"
+              },
+              {
+                "header": "Amount",
+                "width": "1.4fr",
+                "align": "right",
+                "cell": "{{currency}} {{amount | number:2}}"
+              }
+            ]
+          },
+          {
+            "type": "stack",
+            "direction": "horizontal",
+            "gap": 8,
+            "children": [
+              {
+                "type": "stack",
+                "flex": 1.4,
+                "direction": "vertical",
+                "gap": 1.5,
+                "children": [
+                  {
+                    "type": "text",
+                    "content": "Payment due {{dueDate}}",
+                    "size": 8.5,
+                    "weight": "semibold"
+                  },
+                  {
+                    "type": "text",
+                    "content": "{{notes}}",
+                    "size": 8.2,
+                    "lineHeight": 1.5,
+                    "color": "#57534e",
+                    "visible": "{{notes}}"
+                  }
+                ]
+              },
+              {
+                "type": "stack",
+                "flex": 1,
+                "direction": "vertical",
+                "gap": 1.5,
+                "padding": 3,
+                "fill": "#f8f6f2",
+                "radius": 1.5,
+                "children": [
+                  {
+                    "type": "text",
+                    "content": "Subtotal: {{currency}} {{subtotal | number:2}}",
+                    "size": 9,
+                    "align": "right"
+                  },
+                  {
+                    "type": "text",
+                    "content": "Discount: -{{currency}} {{discountAmount | number:2}}",
+                    "size": 9,
+                    "align": "right",
+                    "color": "#8a3d2b",
+                    "visible": "{{discount}}"
+                  },
+                  {
+                    "type": "text",
+                    "content": "Tax ({{taxRate | number:2}}%): {{currency}} {{tax | number:2}}",
+                    "size": 9,
+                    "align": "right",
+                    "visible": "{{taxEnabled}}"
+                  },
+                  {
+                    "type": "text",
+                    "content": "TOTAL ({{itemCount | number:0}} items): {{currency}} {{total | number:2}}",
+                    "size": 11.5,
+                    "weight": "bold",
+                    "align": "right",
+                    "color": "{{accentColor}}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "content": "Thank you for your business — {{seller.name}}",
+            "size": 8,
+            "align": "center",
+            "letterSpacing": 0.04,
+            "color": "#78716c"
+          }
+        ]
+      }
+    ]
+  },
+  "variables": {
+    "invoiceNo": {
+      "type": "string",
+      "required": true,
+      "maxLength": 40,
+      "label": "Invoice No.",
+      "description": "Unique invoice number",
+      "default": "INV-2026-0042"
+    },
+    "issueDate": {
+      "type": "string",
+      "required": true,
+      "maxLength": 32,
+      "label": "Issue Date",
+      "description": "Invoice issue date (YYYY-MM-DD)",
+      "default": "2026-12-19"
+    },
+    "dueDate": {
+      "type": "string",
+      "required": true,
+      "maxLength": 32,
+      "label": "Due Date",
+      "description": "Payment due date (YYYY-MM-DD)",
+      "default": "2027-01-18"
+    },
+    "currency": {
+      "type": "string",
+      "required": true,
+      "enum": ["USD", "EUR", "GBP", "CNY"],
+      "label": "Currency",
+      "description": "ISO 4217 currency code",
+      "default": "USD"
+    },
+    "seller.name": {
+      "type": "string",
+      "required": true,
+      "maxLength": 100,
+      "label": "Seller Name",
+      "description": "Issuing company name",
+      "default": "Northwind Studio"
+    },
+    "seller.address": {
+      "type": "string",
+      "required": false,
+      "maxLength": 200,
+      "label": "Seller Address",
+      "description": "Issuing company address",
+      "default": "18 Harbour Road, Suite 904, Metropolis"
+    },
+    "buyer.name": {
+      "type": "string",
+      "required": true,
+      "maxLength": 100,
+      "label": "Buyer Name",
+      "description": "Customer or company billed",
+      "default": "Harbor Freight GmbH"
+    },
+    "buyer.taxId": {
+      "type": "string",
+      "required": false,
+      "maxLength": 40,
+      "label": "Buyer Tax ID",
+      "description": "VAT or EORI identifier",
+      "default": "DE294817362"
+    },
+    "buyer.address": {
+      "type": "string",
+      "required": false,
+      "maxLength": 200,
+      "label": "Buyer Address",
+      "description": "Billing address",
+      "default": "Am Sandtorkai 50, 20457 Hamburg, Germany"
+    },
+    "taxEnabled": {
+      "type": "boolean",
+      "required": false,
+      "label": "Apply Tax",
+      "description": "Show the tax line and include tax in the total",
+      "default": true
+    },
+    "taxRate": {
+      "type": "number",
+      "required": false,
+      "min": 0,
+      "max": 100,
+      "label": "Tax Rate (%)",
+      "description": "Tax percentage applied to the taxable amount",
+      "default": 8.25
+    },
+    "discount": {
+      "type": "number",
+      "required": false,
+      "min": 0,
+      "label": "Order Discount",
+      "description": "Flat discount amount; the discount line is hidden when 0",
+      "default": 25
+    },
+    "items": {
+      "type": "array",
+      "required": true,
+      "minItems": 1,
+      "maxItems": 200,
+      "label": "Line Items",
+      "description": "Invoice line items",
+      "itemFields": {
+        "sku": {
+          "type": "string",
+          "required": false,
+          "maxLength": 32,
+          "label": "SKU",
+          "description": "Product code; empty values render as -",
+          "default": ""
+        },
+        "desc": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Description",
+          "description": "Item description"
+        },
+        "qty": {
+          "type": "number",
+          "required": true,
+          "min": 1,
+          "label": "Quantity",
+          "description": "Quantity (whole units)"
+        },
+        "unitPrice": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "label": "Unit Price",
+          "description": "Price per unit"
+        },
+        "discountPct": {
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "max": 100,
+          "label": "Line Discount (%)",
+          "description": "Per-line discount percentage",
+          "default": 0
+        }
+      }
+    },
+    "notes": {
+      "type": "string",
+      "required": false,
+      "maxLength": 400,
+      "label": "Notes & Terms",
+      "description": "Payment terms or remarks; hidden when omitted or empty",
+      "default": "Payment due within 30 days. Please quote the invoice number on bank transfers."
+    },
+    "accentColor": {
+      "type": "color",
+      "required": false,
+      "label": "Accent Color",
+      "description": "Brand color for the header band and total line",
+      "default": "#1f4d43"
+    }
+  },
+  "computed": {
+    "row": {
+      "items": {
+        "amount": "round(qty * unitPrice * (1 - clamp(discountPct, 0, 100) / 100), 2)"
+      }
+    },
+    "root": {
+      "subtotal": "round(sum(items, amount), 2)",
+      "discountAmount": "round(min(discount, subtotal), 2)",
+      "taxable": "round(subtotal - discountAmount, 2)",
+      "tax": "taxEnabled ? round(taxable * taxRate / 100, 2) : 0",
+      "total": "round(taxable + tax, 2)",
+      "itemCount": "count(items)"
+    }
+  },
+  "sampleData": {
+    "invoiceNo": "INV-2026-0042",
+    "issueDate": "2026-12-19",
+    "dueDate": "2027-01-18",
+    "currency": "USD",
+    "seller": {
+      "name": "Northwind Studio",
+      "address": "18 Harbour Road, Suite 904, Metropolis"
+    },
+    "buyer": {
+      "name": "Harbor Freight GmbH",
+      "taxId": "DE294817362",
+      "address": "Am Sandtorkai 50, 20457 Hamburg, Germany"
+    },
+    "taxEnabled": true,
+    "taxRate": 8.25,
+    "discount": 25,
+    "items": [
+      { "sku": "NW-1001", "desc": "Industrial pressure sensor, 0-10 bar", "qty": 3, "unitPrice": 120, "discountPct": 0 },
+      { "sku": "NW-2045", "desc": "Stainless steel mounting bracket", "qty": 4, "unitPrice": 45, "discountPct": 10 },
+      { "sku": "", "desc": "Calibration certificate and test report", "qty": 2, "unitPrice": 89.9, "discountPct": 0 }
+    ],
+    "notes": "Payment due within 30 days. Please reference invoice INV-2026-0042 on bank transfers.",
+    "accentColor": "#1f4d43"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "error": "rate_limit_exceeded",
+  "message": "Workspace API rate limit (45 requests/min) exceeded. Retry after 12s.",
+  "requestId": "01936a8b-7c4d-7e2f-8a1b-3c4d5e6f7a8b",
+  "retryAfterSecs": 12,
+  "limitRpm": 45,
+  "billed": false
+}

@@ -1,0 +1,9 @@
+# Local reference clone of the Agent Skills specification/docs (not part of this repo)
+docs/agentskills/
+
+# Scratch directories and temporary validation harnesses
+.tmp/
+.tmp-*/
+.tmp_*/
+*.log
+.DS_Store

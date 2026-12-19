@@ -1,0 +1,49 @@
+{
+  "emailTemplateId": "E6fG1hI4jK9",
+  "recipients": [
+    {
+      "to": "ap@harbor-freight.example",
+      "cc": ["customs@northwood-logistics.example"],
+      "replyTo": "billing@northwood-logistics.example",
+      "data": {
+        "customerName": "Harbor Freight GmbH",
+        "invoiceNo": "INV-2026-0812",
+        "invoice": {
+          "consignee": {
+            "name": "Harbor Freight GmbH"
+          },
+          "amount": 12480.5,
+          "currency": "EUR"
+        },
+        "packing": {
+          "cartons": 24,
+          "grossWeightKg": 486.2,
+          "shipper": {
+            "name": "Northwood Logistics Co., Ltd."
+          }
+        }
+      }
+    },
+    {
+      "to": "finance@nordsee-import.example",
+      "data": {
+        "customerName": "Nordsee Import AG",
+        "invoiceNo": "INV-2026-0813",
+        "invoice": {
+          "consignee": {
+            "name": "Nordsee Import AG"
+          },
+          "amount": 8300,
+          "currency": "EUR"
+        },
+        "packing": {
+          "cartons": 12,
+          "grossWeightKg": 215.75,
+          "shipper": {
+            "name": "Northwood Logistics Co., Ltd."
+          }
+        }
+      }
+    }
+  ]
+}

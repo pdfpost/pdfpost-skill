@@ -1,0 +1,69 @@
+{
+  "jsonrpc": "2.0",
+  "id": 8,
+  "method": "tools/call",
+  "params": {
+    "name": "create_pdf_template",
+    "arguments": {
+      "name": "Agent Packing Slip",
+      "description": "Minimal packing slip draft created through the PDFPost Open API",
+      "category": "logistics",
+      "changelog": "Initial draft created via Open API",
+      "schemaVersion": 2,
+      "layout": {
+        "unit": "mm",
+        "page": {
+          "width": 210,
+          "height": 297
+        },
+        "fonts": {
+          "default": [
+            "Noto Sans CJK SC"
+          ]
+        },
+        "pages": [
+          {
+            "layout": "flow",
+            "marginTop": 18,
+            "marginBottom": 18,
+            "marginLeft": 18,
+            "marginRight": 18,
+            "gap": 6,
+            "elements": [
+              {
+                "type": "text",
+                "content": "PACKING SLIP",
+                "size": 22,
+                "weight": "bold",
+                "color": "#1c1917"
+              },
+              {
+                "type": "text",
+                "content": "{{slipNo}} · {{customer}}",
+                "size": 10,
+                "color": "#57534e"
+              }
+            ]
+          }
+        ]
+      },
+      "variables": {
+        "slipNo": {
+          "type": "string",
+          "required": true,
+          "maxLength": 40
+        },
+        "customer": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120
+        }
+      },
+      "computed": null,
+      "sampleData": {
+        "slipNo": "PS-2026-0042",
+        "customer": "Harbor Freight GmbH"
+      }
+    }
+  }
+}

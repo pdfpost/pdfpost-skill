@@ -1,0 +1,11 @@
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "get_job",
+    "arguments": {
+      "jobId": "J9kL4mN7pQ2"
+    }
+  }
+}

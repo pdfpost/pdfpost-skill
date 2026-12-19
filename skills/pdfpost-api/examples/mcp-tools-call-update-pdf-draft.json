@@ -1,0 +1,74 @@
+{
+  "jsonrpc": "2.0",
+  "id": 9,
+  "method": "tools/call",
+  "params": {
+    "name": "update_pdf_template_draft",
+    "arguments": {
+      "templateId": "K7mN2pQ9xR4",
+      "versionId": "V3dRaFt7qW2",
+      "schemaVersion": 2,
+      "layout": {
+        "unit": "mm",
+        "page": {
+          "width": 210,
+          "height": 297
+        },
+        "fonts": {
+          "default": [
+            "Noto Sans CJK SC"
+          ]
+        },
+        "pages": [
+          {
+            "layout": "flow",
+            "marginTop": 18,
+            "marginBottom": 18,
+            "marginLeft": 18,
+            "marginRight": 18,
+            "gap": 6,
+            "elements": [
+              {
+                "type": "text",
+                "content": "PACKING SLIP",
+                "size": 22,
+                "weight": "bold",
+                "color": "#1c1917"
+              },
+              {
+                "type": "text",
+                "content": "{{slipNo}} · {{customer}}",
+                "size": 10,
+                "color": "#57534e"
+              },
+              {
+                "type": "text",
+                "content": "Draft v2 — updated via full-replacement PUT",
+                "size": 8.5,
+                "color": "#78716c"
+              }
+            ]
+          }
+        ]
+      },
+      "variables": {
+        "slipNo": {
+          "type": "string",
+          "required": true,
+          "maxLength": 40
+        },
+        "customer": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120
+        }
+      },
+      "computed": null,
+      "sampleData": {
+        "slipNo": "PS-2026-0042",
+        "customer": "Harbor Freight GmbH"
+      },
+      "changelog": "Added draft note line (full replacement)"
+    }
+  }
+}

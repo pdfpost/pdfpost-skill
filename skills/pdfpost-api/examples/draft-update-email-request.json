@@ -1,0 +1,28 @@
+{
+  "subject": "Invoice {{invoiceNo}} for {{customerName}} — attached",
+  "bodyFormat": "html",
+  "bodyContent": "<p>Hi {{customerName}},</p><p>Your invoice <strong>{{invoiceNo}}</strong> is attached as a PDF.</p>",
+  "variables": {
+    "customerName": {
+      "type": "string",
+      "required": true,
+      "maxLength": 120
+    },
+    "invoiceNo": {
+      "type": "string",
+      "required": true,
+      "maxLength": 40
+    }
+  },
+  "attachments": [
+    {
+      "pdfTemplateId": "K7mN2pQ9xR4",
+      "filenameRule": "CI-{{invoiceNo}}.pdf"
+    }
+  ],
+  "sampleData": {
+    "customerName": "Harbor Freight GmbH",
+    "invoiceNo": "CI-2026-0812"
+  },
+  "changelog": "Added commercial invoice attachment slot"
+}

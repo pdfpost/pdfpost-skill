@@ -1,0 +1,45 @@
+{
+  "templateId": "K7mN2pQ9xR4",
+  "data": [
+    {
+      "invoiceNo": "CI-2026-0812",
+      "issueDate": "2026-12-15",
+      "currency": "USD",
+      "shipper": {
+        "name": "Shenzhen Northwood Trading Co., Ltd."
+      },
+      "consignee": {
+        "name": "Harbor Freight GmbH",
+        "taxId": "DE294817362"
+      },
+      "items": [
+        {
+          "desc": "Industrial Sensor",
+          "qty": 10,
+          "unitPrice": 45.5
+        }
+      ]
+    },
+    {
+      "invoiceNo": "CI-2026-0813",
+      "issueDate": "2026-12-15",
+      "currency": "USD",
+      "shipper": {
+        "name": "Shenzhen Northwood Trading Co., Ltd."
+      },
+      "consignee": {
+        "name": "Northwind Imports Ltd.",
+        "taxId": "GB123456789"
+      },
+      "items": [
+        {
+          "desc": "Pressure Gauge",
+          "qty": 4,
+          "unitPrice": 120
+        }
+      ]
+    }
+  ],
+  "filename": "commercial-invoices-2026-12-15.zip",
+  "filenameRule": "CI-{{invoiceNo}}.pdf"
+}

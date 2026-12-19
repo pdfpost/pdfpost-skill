@@ -1,0 +1,37 @@
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "result": {
+    "isError": true,
+    "structuredContent": {
+      "error": "insufficient_scope",
+      "message": "This API key is missing the required `render` scope.",
+      "requiredScope": "render",
+      "httpStatus": 403,
+      "requestId": "01936a8b-7c4d-7e2f-8a1b-3c4d5e6f7a8b",
+      "rateLimit": {
+        "limit": 45,
+        "remaining": 44,
+        "reset": 30
+      },
+      "hint": "Add scope `render` to this API key in the PDFPost console, or use a key that has it."
+    },
+    "content": [
+      {
+        "type": "text",
+        "text": "PDFPost API error (HTTP 403, insufficient_scope, requestId=01936a8b-7c4d-7e2f-8a1b-3c4d5e6f7a8b)\nhint: Add scope `render` to this API key in the PDFPost console, or use a key that has it.\n{\n  \"error\": \"insufficient_scope\",\n  \"message\": \"This API key is missing the required `render` scope.\",\n  \"requiredScope\": \"render\",\n  \"requestId\": \"01936a8b-7c4d-7e2f-8a1b-3c4d5e6f7a8b\",\n  \"httpStatus\": 403,\n  \"rateLimit\": {\n    \"limit\": 45,\n    \"remaining\": 44,\n    \"reset\": 30\n  },\n  \"hint\": \"Add scope `render` to this API key in the PDFPost console, or use a key that has it.\"\n}"
+      }
+    ],
+    "_meta": {
+      "pdfpost": {
+        "httpStatus": 403,
+        "requestId": "01936a8b-7c4d-7e2f-8a1b-3c4d5e6f7a8b",
+        "rateLimit": {
+          "limit": 45,
+          "remaining": 44,
+          "reset": 30
+        }
+      }
+    }
+  }
+}

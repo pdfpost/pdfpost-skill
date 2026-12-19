@@ -1,0 +1,18 @@
+{
+  "error": "schema_validation_failed",
+  "message": "Input data failed template schema validation.",
+  "requestId": "01936a8b-7c4d-7e2f-8a1b-3c4d5e6f7a8b",
+  "billed": false,
+  "fields": [
+    {
+      "path": "items[0].qty",
+      "code": "type_mismatch",
+      "error": "Expected a number, got a string."
+    },
+    {
+      "path": "consignee.taxId",
+      "code": "required",
+      "error": "Field is required."
+    }
+  ]
+}
