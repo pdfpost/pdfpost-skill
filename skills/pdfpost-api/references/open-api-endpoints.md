@@ -7,7 +7,6 @@
 | Item | Value |
 | --- | --- |
 | Production base URL | `https://api.pdfpost.app/api/v1` |
-| Local base URL | `http://127.0.0.1:8080/api/v1` |
 | Auth | `Authorization: Bearer ppk_...` (47-char key; see [auth-and-scopes.md](auth-and-scopes.md)) |
 | Request bodies | JSON, camelCase field names; `Content-Type: application/json` |
 | Standard response headers | `X-Request-Id`, `Cache-Control: no-store, private`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` (seconds) |

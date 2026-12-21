@@ -26,7 +26,7 @@ Do **not** use this skill to invent template layouts or email bodies: use the tw
 | Surface | Use for | Auth | Notes |
 | --- | --- | --- | --- |
 | **Hosted MCP** `POST https://mcp.pdfpost.app/api/mcp` (alias `/mcp`) | Agent harnesses and tool-calling agents (recommended) | `Authorization: Bearer ppk_...` (fallback `X-PDFPost-API-Key`) | Streamable HTTP, stateless JSON, no SSE, no OAuth, no stdio. 26 tools, usually named `mcp__pdfpost__<tool>`. |
-| **Open API** `https://api.pdfpost.app/api/v1` (local `http://127.0.0.1:8080/api/v1`) | Raw HTTP, scripts, non-MCP automation, or when the key must not pass through the hosted MCP layer | `Authorization: Bearer ppk_...` | Same 26 capabilities and limits. No CORS/browser-session layer; do not call it from browser JS with cookies. |
+| **Open API** `https://api.pdfpost.app/api/v1` | Raw HTTP, scripts, non-MCP automation, or when the key must not pass through the hosted MCP layer | `Authorization: Bearer ppk_...` | Same 26 capabilities and limits. No CORS/browser-session layer; do not call it from browser JS with cookies. |
 | **Console** `https://dash.pdfpost.app` | Creating/revoking API keys, publishing/enabling/disabling/deleting/duplicating templates, routing binding, mail channels/rules, workspace image assets, test sends, billing | Console session (cookie + CSRF + RBAC) | **Console-only actions are not available on `/api/v1/*` or MCP.** Never use console cookies for API/MCP calls. |
 | **Public anonymous** `/api/public/*` | Website template library previews and trial render (5 endpoints; 60 rpm/IP, render 20 rpm/IP) | None | Not for workspace data. Not covered by this skill. |
 
@@ -34,7 +34,7 @@ Not offered anywhere in the API/MCP: OAuth, stdio/local npm client, `savePath`, 
 
 ## Quick connect (MCP)
 
-Endpoint: `POST https://mcp.pdfpost.app/api/mcp` (alias `/mcp`; local `http://<host>:3001/api/mcp`). Every request needs `Authorization: Bearer ppk_...` (47 chars) and `Accept: application/json, text/event-stream`. The server adds `X-PDFPost-Source: mcp` and `User-Agent: PDFPost-MCP/<version>` upstream, so usage is attributed to `agent`; you do not set source headers yourself for MCP.
+Endpoint: `POST https://mcp.pdfpost.app/api/mcp` (alias `/mcp`). Every request needs `Authorization: Bearer ppk_...` (47 chars) and `Accept: application/json, text/event-stream`. The server adds `X-PDFPost-Source: mcp` and `User-Agent: PDFPost-MCP/<version>` upstream, so usage is attributed to `agent`; you do not set source headers yourself for MCP.
 
 | Client | Where | Minimal config |
 | --- | --- | --- |

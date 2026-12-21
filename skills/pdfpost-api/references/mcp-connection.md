@@ -9,7 +9,6 @@ PDFPost MCP is a **hosted remote Streamable HTTP service**. There is no stdio mo
 | Item | Value |
 | --- | --- |
 | Production endpoint | `POST https://mcp.pdfpost.app/api/mcp` (alias `POST https://mcp.pdfpost.app/mcp`) |
-| Local/dev endpoint | `POST http://<host>:3001/api/mcp` (alias `/mcp`; `npm run dev` / `npm start` in `pdfpost-mcp` uses port 3001) |
 | Transport | MCP Streamable HTTP, **stateless**, JSON responses (`enableJsonResponse: true`); no `Mcp-Session-Id` is issued or stored |
 | JSON-RPC methods | `initialize`, `tools/list`, `tools/call` (and protocol notifications); method routing is handled by `@modelcontextprotocol/sdk` 1.32.3 |
 | Authentication | `Authorization: Bearer ppk_...` (47 chars); fallback `X-PDFPost-API-Key: ppk_...` when `Authorization` is absent |
@@ -318,7 +317,7 @@ API keys are **never** configured on the server; they come from each MCP request
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `PDFPOST_API_BASE_URL` | `https://api.pdfpost.app/api/v1` | Upstream base; bare origin auto-appends `/api/v1`; must be http(s), no credentials/query/fragment. Local: `http://127.0.0.1:8080/api/v1`. |
+| `PDFPOST_API_BASE_URL` | `https://api.pdfpost.app/api/v1` | Upstream base; bare origin auto-appends `/api/v1`; must be http(s), no credentials/query/fragment. |
 | `PDFPOST_MCP_UPSTREAM_TIMEOUT_MS` | `60000` | One upstream request (connect + response body read); `5000`–`600000`. |
 | `PDFPOST_MCP_CORS_ORIGINS` | empty (deny all `Origin`) | Comma-separated origins or `*`; invalid entries fail config. |
 | `PDFPOST_MCP_MAX_BODY_BYTES` | `37748736` (36 MiB) | MCP request body max; `1024`–`64 MiB`. This is the MCP transport cap only; the upstream API currently enforces Axum's ~2 MiB default JSON body limit, so larger payloads fail with `http_413`. If you raise the MCP/proxy limits, raise the API body limit too. |

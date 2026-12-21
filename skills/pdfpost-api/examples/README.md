@@ -7,8 +7,8 @@ Copy-ready request bodies, curl scripts, MCP JSON-RPC bodies, and error samples 
 ```bash
 export PDFPOST_API_KEY='ppk_...'                 # 47 chars; create in https://dash.pdfpost.app (Settings > API Keys)
 # Optional:
-export PDFPOST_API_BASE_URL='http://127.0.0.1:8080/api/v1'   # default: https://api.pdfpost.app/api/v1
-export PDFPOST_MCP_URL='http://127.0.0.1:3001/api/mcp'      # default: https://mcp.pdfpost.app/api/mcp
+export PDFPOST_API_BASE_URL='https://api.pdfpost.app/api/v1'   # default
+export PDFPOST_MCP_URL='https://mcp.pdfpost.app/api/mcp'       # default
 ```
 
 Scripts require `curl` (and optionally `python3` to pretty-extract `jobId`/`downloadUrl`/preview pages; they still work without it). They write response artifacts (`*-response.json`, `CI-2026-0812.pdf`, ...) into the **current directory**; run them in a scratch directory and do not commit responses containing presigned URLs. The `downloadUrl` values in artifact/ZIP responses are short-lived bearer credentials — do not log or share them.
