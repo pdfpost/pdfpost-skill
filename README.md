@@ -1,8 +1,8 @@
 # PDFPost Agent Skills (`pdfpost-skill`)
 
-An **Agent Skills** capability pack for AI agents working with **PDFPost**. Structured in the standard [Agent Skills](https://agentskills.io) format (`SKILL.md` + `references/` + `examples/`), it teaches agents how to render PDFs, **author PDF templates**, **create and send email templates**, and navigate the full Open API / MCP contract, parameters, and limits—ready for on-demand loading in any compatible harness.
+An **Agent Skills** capability pack for AI agents working with [**PDFPost**](https://pdfpost.app/). Structured in the standard [Agent Skills](https://agentskills.io) format (`SKILL.md` + `references/` + `examples/`), it teaches agents how to render PDFs, **author PDF templates**, **create and send email templates**, and navigate the full Open API / MCP contract, parameters, and limits—ready for on-demand loading in any compatible harness.
 
-> **Why this repository exists**: The compact public skill on the website (`pdfpost-landpage/src/lib/agent-skill.ts` → `https://pdfpost.app/SKILL.md`) is only an API quick overview, which is rarely enough for an agent to produce **validation-passing template JSON** or use email templates reliably. This repository adds full Scene JSON layouts, the Bind DSL, computed formulas, asset policies, email merged schemas and attachment slots, mail routing, complete parameter/limit tables, copy-pasteable examples, and the sharpest gotchas you cannot infer from endpoint signatures alone.
+> **Why this repository exists**: The compact public skill on the website (`pdfpost-landpage/src/lib/agent-skill.ts` → [`https://pdfpost.app/SKILL.md`](https://pdfpost.app/SKILL.md)) is only an API quick overview, which is rarely enough for an agent to produce **validation-passing template JSON** or use email templates reliably. This repository adds full Scene JSON layouts, the Bind DSL, computed formulas, asset policies, email merged schemas and attachment slots, mail routing, complete parameter/limit tables, copy-pasteable examples, and the sharpest gotchas you cannot infer from endpoint signatures alone.
 
 All repository documentation, skills, and comments are written in **English** (preserving exact JSON field names, error codes, and literal server default strings verbatim).
 
@@ -52,14 +52,16 @@ Each `skills/<name>/` directory is a standalone standard Agent Skill that you ca
 
 Start by loading `pdfpost` (or go straight to the matching specialized skill). Relative links resolve from each skill directory; read `references/` on demand and copy/adapt `examples/` directly.
 
-MCP endpoint (recommended for agents):
+Production endpoints:
 
-```text
-POST https://mcp.pdfpost.app/api/mcp        # alias /mcp; Streamable HTTP, stateless JSON, no SSE, no OAuth, no stdio
-Authorization: Bearer ppk_...               # fallback header: X-PDFPost-API-Key
-```
+| Surface | URL | Notes |
+| --- | --- | --- |
+| **MCP (recommended for agents)** | `POST https://mcp.pdfpost.app/api/mcp` | Alias `/mcp`; Streamable HTTP, stateless JSON, no SSE, no OAuth, no stdio; `Authorization: Bearer ppk_...` (fallback `X-PDFPost-API-Key`) |
+| **Open API** | [`https://api.pdfpost.app/api/v1`](https://api.pdfpost.app/api/v1) | Production base URL (origin [`https://api.pdfpost.app/`](https://api.pdfpost.app/)); `Authorization: Bearer ppk_...`; same 26 capabilities and limits as MCP |
+| **Dashboard** | [`https://dash.pdfpost.app`](https://dash.pdfpost.app) | Create API keys (Settings → API Keys), publish templates, configure mail channels and billing |
+| **Website & Public Skill** | [`https://pdfpost.app/`](https://pdfpost.app/) | Product site; compact docs at [`/SKILL.md`](https://pdfpost.app/SKILL.md) |
 
-Create API keys in the dashboard at `https://dash.pdfpost.app` (Settings → API Keys). **Never** commit keys to a repository or paste them into chat. For client-specific configs, env/credential references, and troubleshooting, see [`mcp-connection.md`](skills/pdfpost-api/references/mcp-connection.md).
+**Never** commit keys to a repository or paste them into chat. For client-specific MCP configs, env/credential references, and troubleshooting, see [`mcp-connection.md`](skills/pdfpost-api/references/mcp-connection.md).
 
 ---
 
@@ -69,10 +71,8 @@ Create API keys in the dashboard at `https://dash.pdfpost.app` (Settings → API
 pdfpost-skill/
 ├── README.md                          # This file
 ├── AGENTS.md                          # Maintainer guide: sources, sync checklist, QA workflow
-├── .gitignore                         # Excludes docs/agentskills/ and scratch directories
-├── docs/
-│   ├── README.md                      # Explains the gitignored docs/agentskills/ reference clone
-│   └── agentskills/                   # Local clone of official Agent Skills spec/docs (gitignored)
+├── .gitignore                         # Excludes docs/ and scratch directories
+├── docs/                              # Local docs & Agent Skills spec reference clone (gitignored)
 ├── scripts/
 │   └── check-repo.mjs                 # Repo QA: frontmatter, links, JSON, cross-skill consistency, etc.
 └── skills/
@@ -137,4 +137,4 @@ If you want to run the official validator from the gitignored reference clone at
 - PDF engine: [../pdfpost-pdf/agents.md](../pdfpost-pdf/agents.md)
 - Core API: [../pdfpost-api/agents.md](../pdfpost-api/agents.md) (`config/plans.toml`, `assets/library/*/template.json`)
 - Hosted MCP: [../pdfpost-mcp/agents.md](../pdfpost-mcp/agents.md), [`docs/clients.md`](../pdfpost-mcp/docs/clients.md)
-- Public website skill baseline: [`pdfpost-landpage/src/lib/agent-skill.ts`](../pdfpost-landpage/src/lib/agent-skill.ts) (`/SKILL.md`, `/llms-full.txt`)
+- Public website skill baseline: [`pdfpost-landpage/src/lib/agent-skill.ts`](../pdfpost-landpage/src/lib/agent-skill.ts) ([`https://pdfpost.app/SKILL.md`](https://pdfpost.app/SKILL.md))

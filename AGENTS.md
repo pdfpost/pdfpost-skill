@@ -11,9 +11,8 @@
 | :--- | :--- |
 | `README.md` | Repository overview, skill catalog, task-to-doc map, usage, and validation |
 | `AGENTS.md` | This guide: authoritative sources, writing conventions, invariant facts, and sync checklist |
-| `.gitignore` | Excludes `docs/agentskills/` (local reference clone) and scratch directories |
-| `docs/README.md` | Explains the purpose, license, and refresh workflow for `docs/agentskills/` |
-| `docs/agentskills/` | Local reference clone of <https://github.com/agentskills/agentskills> (**gitignored — never commit**) |
+| `.gitignore` | Excludes `docs/` (local docs and reference clone) and scratch directories |
+| `docs/` | Local docs and reference clone of <https://github.com/agentskills/agentskills> at `docs/agentskills/` (**gitignored — never commit**) |
 | `scripts/check-repo.mjs` | Automated QA script (frontmatter, links, JSON, cross-skill consistency, secret scan) |
 | `skills/pdfpost/` | **Entry skill**: system model, MCP quickstart, three standard workflows, hard guardrails, limits quick reference, gotchas, and glossary |
 | `skills/pdfpost-api/` | Open API + MCP: connection setup, 26 endpoints / 26 tools, auth/scopes, errors/retries, plans and limits, and request examples |
@@ -47,11 +46,11 @@ Reference `docs/agentskills/docs/specification.mdx` and `best-practices.mdx`:
 
 1. **Valid frontmatter**: Include `name` (≤ 64 characters, lowercase letters/digits/single hyphens only, no leading/trailing/consecutive hyphens, matching the directory name) and `description` (≤ 1024 characters, explaining both what the skill does and when to use it, with concrete triggers such as `PDFPost`, `PDF template`, and `email template`). `metadata` is optional; omit unused fields.
 2. **Progressive disclosure**: Keep `SKILL.md` lean (target 150–300 lines; hard cap 500 lines / ~5k tokens). Move deep detail into `references/<topic>.md` and point to each file from `SKILL.md` with a clear "what to read and when" table. Keep reference depth one hop from `SKILL.md` to `references/*`.
-3. **English throughout**: Write all skill content, repository docs (`README.md`, `AGENTS.md`, `docs/README.md`), and comments in idiomatic English. Preserve exact JSON field names, enums, error codes, function names, and literal server default strings verbatim.
+3. **English throughout**: Write all skill content, repository docs (`README.md`, `AGENTS.md`), and comments in idiomatic English. Preserve exact JSON field names, enums, error codes, function names, and literal server default strings verbatim.
 4. **Concrete and actionable**: Lead with defaults and copy-pasteable examples rather than vague advice; put critical rules (permissions, destructive operations, validation gates) up front. Start every reference file with "When to read this" and end it with "Sources" (repo-relative paths).
 5. **Explicit boundaries**: Clearly separate Open API/MCP (**draft-only writes**), the console (publish, enable/disable, delete, duplicate, routing edits, test sends), and the anonymous public plane. State what is and is not supported. Never promise nonexistent endpoints, fields, functions, or limits.
 6. **Runnable examples**: Every `examples/*.json` file must be valid JSON whose field names and shape match real API requests. Keep variable declarations, bindings, formulas, attachments, and merged schemas internally consistent. Use obviously fake IDs and `ppk_...` placeholders.
-7. **Resolvable links**: Use relative links within a skill (for example, `[template JSON](references/template-json.md)`) and `../pdfpost-api/SKILL.md`-style paths across skills. Never link into `docs/agentskills/`.
+7. **Resolvable links**: Use relative links within a skill (for example, `[template JSON](references/template-json.md)`) and `../pdfpost-api/SKILL.md`-style paths across skills. Never link into `docs/`.
 8. **No leaked secrets**: Never include real API keys, signed URLs, or internal credentials. Never instruct an agent to ask users to paste an API key into chat.
 9. **Single source of truth**: Maintain the master plan/limits table in `pdfpost-api/references/limits-and-plans.md`. Template and email skills should list only domain-relevant numbers and keep them identical; update every occurrence together (`check-repo.mjs` cross-checks them).
 
@@ -104,7 +103,7 @@ node scripts/check-repo.mjs
 - `node scripts/check-repo.mjs` must pass cleanly: frontmatter/directory names, description length and triggers, relative links, example JSON, 26-tool / 26-endpoint tables, cross-skill limit consistency, and secret scanning.
 - When changing template JSON, verify against actual engine/API behavior (see `pdfpost-pdf/tests` and `pdfpost-api/assets/library/*/template.json`; do not leave temporary edits in `pdfpost-pdf` or `pdfpost-api`).
 - When changing MCP client configs, verify syntax against `../pdfpost-mcp/docs/clients.md` and `../pdfpost-mcp/tests`.
-- Check `git status` before finishing; never commit `docs/agentskills/`, scratch directories, or secrets.
+- Check `git status` before finishing; never commit `docs/`, scratch directories, or secrets.
 
 ---
 
@@ -133,4 +132,4 @@ node scripts/check-repo.mjs
 - Core API: [../pdfpost-api/agents.md](../pdfpost-api/agents.md)
 - Hosted MCP: [../pdfpost-mcp/agents.md](../pdfpost-mcp/agents.md), [`docs/clients.md`](../pdfpost-mcp/docs/clients.md)
 - Public website skill baseline: [`../pdfpost-landpage/src/lib/agent-skill.ts`](../pdfpost-landpage/src/lib/agent-skill.ts)
-- Agent Skills spec reference: [`docs/README.md`](docs/README.md) (local clone at `docs/agentskills/`)
+- Agent Skills spec reference: <https://github.com/agentskills/agentskills> (optional local clone under gitignored `docs/agentskills/`)

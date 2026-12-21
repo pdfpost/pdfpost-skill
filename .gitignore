@@ -1,5 +1,5 @@
-# Local reference clone of the Agent Skills specification/docs (not part of this repo)
-docs/agentskills/
+# Local docs and reference clone of the Agent Skills specification (not part of this repo)
+docs/
 
 # Scratch directories and temporary validation harnesses
 .tmp/
