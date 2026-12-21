@@ -47,7 +47,7 @@ The API/MCP create/update payloads **split** this definition:
   `varCount`, `changelog`, timestamps.
 - `entry`, `sources`, `assets` are Typst-mode fields; a workspace `scene` template ignores them.
 - Unknown top-level keys and unknown element/object keys are ignored (no error).
-- **Request body limit:** the HTTP API keeps Axum's default 2 MiB JSON body limit (not overridden), so the
+- **Request body limit:** the HTTP API enforces a default 2 MiB JSON body limit, so the
   whole create/update body — `layout` + `variables` + `computed` + `sampleData` + envelope — must stay under
   **2 MiB** (over → HTTP 413). The assembled scene has its own 2 MiB limit; both apply. Target ≤ 1.9 MiB
   total for safety.
@@ -72,7 +72,7 @@ The API/MCP create/update payloads **split** this definition:
 | `fonts` | `Record<string, string[]>` | `{}` | Font alias map; see §7 |
 | `variables` | `Record<string, VarSpec>` | `{}` | See [template-json variables](#8-variables-varspec); ≤ 200 |
 | `computed` | `{ row?, root? }` | none | See [expressions.md](expressions.md) |
-| `pages` | `ScenePage[]` | — | **Required, 1..=50**; non-array ⇒ `invalid_pages`. The assembled scene (this object + `variables`/`computed`) is capped at 2 MiB serialized; the API request body is capped at ~2 MiB (Axum default) |
+| `pages` | `ScenePage[]` | — | **Required, 1..=50**; non-array ⇒ `invalid_pages`. The assembled scene (this object + `variables`/`computed`) is capped at 2 MiB serialized; the API request body is capped at ~2 MiB |
 | `entry`/`sources`/`assets` | Typst only | — | Ignored for scene templates |
 
 Unit conversion to Typst points: `mm → 72/25.4` (≈2.8346), `cm → 72/2.54`, `pt → 1`, `px → 0.75`,
@@ -442,16 +442,3 @@ SKILL.md). No parent/child or duplicate conflicts (`path_prefix_conflict`). `ite
   pages; stack depth ≤ 12. Exceeding ⇒ `422 too_many_elements` / `stack_depth_exceeded`.
 - Legacy typo fields produce non-blocking `warnings[]` with code `unsupported_field`:
   page `margin`, text `text`, table `rows`, column `field`.
-
-## 10. Sources
-
-- `architecture/designs/pdf_template_engine.md` §2, §3, §5, §6
-- `architecture/apis/pdf_template.md` §4.2, §4.3, §7.2; `architecture/apis/open_api.md` §5
-- `architecture/models/pdf_template.md` §3.4
-- `pdfpost-pdf/src/schema/types.rs`, `pdfpost-pdf/src/schema/static_check.rs`, `pdfpost-pdf/src/schema/mod.rs`
-- `pdfpost-pdf/src/scene/model.rs`, `pdfpost-pdf/src/scene/resolve.rs`, `pdfpost-pdf/src/scene/assets.rs`, `pdfpost-pdf/src/scene/mod.rs`
-- `pdfpost-pdf/src/typst/scene.typ`, `pdfpost-pdf/src/fonts.rs`, `pdfpost-pdf/src/bind/**`
-- `pdfpost-api/src/pdf_templates/schema_codec.rs`, `pdfpost-api/src/templates.rs` (`derive_pagination_mode`), `pdfpost-api/src/library_seed.rs` (`derive_page_format`)
-- `pdfpost-api/assets/library/*/template.json` (official gold examples)
-- Verified against the real engine with the repository's validation harness (all four `examples/*.json`
-  plus 130+ edge-case assertions; see `examples/README.md`).

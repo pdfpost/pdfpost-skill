@@ -4,8 +4,7 @@
 limits, need the exact error code/cause/fix, or want to know which validation layer runs at which
 stage.
 
-All numbers below were verified against the current Rust source (`pdfpost-pdf`, `pdfpost-api`) and
-`plans.toml`; plan/quota tables live in
+All numbers below reflect current PDFPost behavior; plan/quota tables live in
 [`../pdfpost-api/references/limits-and-plans.md`](../../pdfpost-api/references/limits-and-plans.md).
 
 ## 1. Validation layers and where they run
@@ -26,110 +25,109 @@ ref counting + asset existence, but does not render or fetch remote images.
 
 ### 2.1 API / payload / template metadata
 
-| Limit | Value | Source |
+| Limit | Value | Notes |
 | --- | --- | --- |
-| `name` | 1..=80 Unicode chars after trim | `pdfpost-api/src/templates.rs` `MAX_TEMPLATE_NAME_LEN` and name validation |
-| `description` | ≤ 500 Unicode chars after trim | `pdfpost-api/src/pdf_templates/mod.rs` `MAX_TEMPLATE_DESC_LEN` |
-| `category` | `trade \| logistics \| finance \| general \| other` | `pdfpost-api/src/templates.rs` `ALLOWED_CATEGORIES` |
-| `changelog` | ≤ 500 Unicode chars | `pdfpost-api/src/templates.rs` `MAX_CHANGELOG_LEN` |
-| `sampleData` | JSON object, serialized ≤ 512 KiB | `pdfpost-api/src/templates.rs` `MAX_SAMPLE_DATA_BYTES`; `pdfpost-pdf/src/schema/mod.rs` |
-| Assembled scene (`layout`+`variables`+`computed`+`schemaVersion`+`kind`) | serialized ≤ 2 MiB | `pdfpost-pdf/src/schema/mod.rs` `MAX_SCENE_JSON_BYTES` (checked in `parse_template_definition`) |
-| `schemaVersion` | integer ≥ 1; default 2 | `pdfpost-api/src/pdf_templates/schema_codec.rs` `assemble_scene_v2_json`; UI/MCP recommend 2 |
-| Template list `limit` | 1..=100 (default 50; clamped) | `pdfpost-api/src/pdf_templates/data_plane.rs` `discover_templates_v1` |
-| Version list | hard cap **25** (no pagination) | `pdfpost-api/src/pdf_templates/data_plane.rs:965`; `open_api.md` §5.4 |
-| Template logs | default 20, hard cap **100**, clipped to plan retention | `pdfpost-api/src/pdf_templates/versions.rs` recent-logs handler; `open_api.md` §5.9 |
-| Preview rate limit | **30 / hour / workspace** → `429 preview_rate_limit_exceeded` | `pdfpost-api/src/templates.rs` `PREVIEW_RATE_LIMIT_PER_HOUR`; `versions.rs` |
-| Preview page output | truncates at **30** pages (`truncated: true`) | `pdfpost-pdf/src/service.rs` `DEFAULT_MAX_PREVIEW_PAGES`; `PDF_MAX_PREVIEW_PAGES` env |
-| Sync render output pages | ≤ **50** (`400 page_limit_exceeded` with `actualPages`/`maxPages`) | `pdfpost-pdf/src/service.rs` `DEFAULT_MAX_OUTPUT_PAGES_SYNC`; `data_plane.rs` |
-| Async batch record output pages | ≤ **100** | `pdfpost-pdf/src/service.rs` `DEFAULT_MAX_OUTPUT_PAGES_ASYNC`; `pdfpost-worker/src/batch_render.rs`, `email_deliver.rs` |
-| Public render | ≤ **30** pages; 1 record; `20 rpm/IP` | `pdfpost-api/src/pdf_templates/public_plane.rs` `PUBLIC_MAX_RENDER_PAGES`, `PUBLIC_MAX_RECORDS` |
-| Engine input page guard | > 200 resolved pages in one compile → `page_limit_exceeded` | `pdfpost-pdf/src/scene/mod.rs` `MAX_INPUT_PAGES` |
-| Validation errors returned | ≤ 50 field errors / static issues | `pdfpost-pdf/src/schema/mod.rs` `MAX_VALIDATION_ERRORS` |
-| **Effective API JSON body limit** | **≤ 2 MiB (2,097,152 bytes)** — Axum default `DefaultBodyLimit` is not overridden in `pdfpost-api`; larger bodies are rejected at the HTTP layer (413, Axum rejection, likely not the app error envelope) | Axum 0.8 `axum-core` `DEFAULT_LIMIT = 2_097_152` (`ext_traits/request.rs:319`); no `DefaultBodyLimit`/body-limit layer in `pdfpost-api/src/lib.rs`; AGENTS.md §4.7 |
-| MCP request body | default 36 MiB (`PDFPOST_MCP_MAX_BODY_BYTES`, 1 KiB..64 MiB) — but MCP forwards to the API, so the ~2 MiB API body limit still applies to template create/update payloads | `pdfpost-mcp/src/lib/config.ts` |
-| Sync/batch request body (documented worker/R2 cap vs effective API limit) | ≤ 8 MiB sync / ≤ 32 MiB batch are documented contract limits and **32 MiB is the worker/R2 stored-payload read cap** (`StoredBatchPayload`); the un-overridden 2 MiB Axum JSON limit binds first on actual HTTP requests — do not send > 2 MiB in one request | `architecture/designs/pdf_render_jobs.md`; `pdfpost-worker`; AGENTS.md §4.7 |
+| `name` | 1..=80 Unicode chars after trim | Trimmed before length check |
+| `description` | ≤ 500 Unicode chars after trim | Default `""` |
+| `category` | `trade \| logistics \| finance \| general \| other` | Default `trade` |
+| `changelog` | ≤ 500 Unicode chars | Optional |
+| `sampleData` | JSON object, serialized ≤ 512 KiB | Must be an object |
+| Assembled scene (`layout`+`variables`+`computed`+`schemaVersion`+`kind`) | serialized ≤ 2 MiB | Enforced statically (`MAX_SCENE_JSON_BYTES`) |
+| `schemaVersion` | integer ≥ 1; default 2 | Recommend `2` |
+| Template list `limit` | 1..=100 (default 50; clamped) | Keyset cursor pagination |
+| Version list | hard cap **25** (no pagination) | Draft first, then newest |
+| Template logs | default 20, hard cap **100**, clipped to plan retention | Filtered by `retentionDays` |
+| Preview rate limit | **30 / hour / workspace** → `429 preview_rate_limit_exceeded` | Separate from workspace RPM |
+| Preview page output | truncates at **30** pages (`truncated: true`) | `svg` format on `/api/v1/*` |
+| Sync render output pages | ≤ **50** (`400 page_limit_exceeded` with `actualPages`/`maxPages`) | `DEFAULT_MAX_OUTPUT_PAGES_SYNC` |
+| Async batch record output pages | ≤ **100** | `DEFAULT_MAX_OUTPUT_PAGES_ASYNC` |
+| Public render | ≤ **30** pages; 1 record; `20 rpm/IP` | Anonymous public plane only |
+| Engine input page guard | > 200 resolved pages in one compile → `page_limit_exceeded` | `MAX_INPUT_PAGES` |
+| Validation errors returned | ≤ 50 field errors / static issues | `MAX_VALIDATION_ERRORS` |
+| **Effective API JSON body limit** | **≤ 2 MiB (2,097,152 bytes)** — larger bodies are rejected at the HTTP layer (`413`, plain text, no app error envelope) | Default JSON body cap |
+| MCP request body | default 36 MiB (`PDFPOST_MCP_MAX_BODY_BYTES`, 1 KiB..64 MiB) — but MCP forwards to the API, so the ~2 MiB API body limit still applies to template create/update payloads | Transport cap only |
+| Sync/batch request body (documented cap vs effective API limit) | ≤ 8 MiB sync / ≤ 32 MiB batch are documented caps, but the effective **2 MiB** API JSON limit binds first on actual HTTP requests — do not send > 2 MiB in one request | Split large batches |
 
 > **Practical payload budget:** the HTTP body limit (2 MiB) and the assembled-scene limit (2 MiB) are
 > separate checks, and the request body also carries `sampleData` (≤ 512 KiB), `changelog`, and JSON
 > envelope. A request that passes the scene check can still hit HTTP 413 if body > 2 MiB. Keep
-> `layout` + `variables` + `computed` + `sampleData` + envelope comfortably below 2 MiB (target ≤ 1.9 MiB)
-> unless the deployment explicitly raises the Axum body limit. MCP callers: the MCP server accepts up to
-> 36 MiB, but the forwarded API request is still subject to the ~2 MiB API body limit.
+> `layout` + `variables` + `computed` + `sampleData` + envelope comfortably below 2 MiB (target ≤ 1.9 MiB).
+> MCP callers: the MCP server accepts up to 36 MiB, but the forwarded API request is still subject to the
+> ~2 MiB API body limit.
 
-### 2.2 Scene / element limits (`pdfpost-pdf`)
+### 2.2 Scene / element limits
 
-| Limit | Value | Source |
+| Limit | Value | Notes |
 | --- | --- | --- |
-| `pages` count | 1..=50 | `schema/mod.rs` `MAX_TEMPLATE_PAGES` |
-| Top-level elements per page | ≤ 2,000 | `scene/mod.rs` `MAX_ELEMENTS_PER_PAGE`; `static_check.rs` |
-| Total recursive elements (all pages, incl. stack children) | ≤ 5,000 | `schema/mod.rs` `MAX_ELEMENTS_TOTAL` |
-| Stack nesting depth | ≤ 12 (13 levels rejected) | `static_check.rs` `depth > 12` |
-| Page size (resolved, pt) | 10..=5000 (both width & height) | `static_check.rs`; `scene/resolve.rs` |
-| Geometry `x,y,w,h,rotate` | finite, `|v| <= 100000` | `static_check.rs` (skips bind strings); `scene/resolve.rs` |
-| Margins | defaults 14 mm top/bottom, 15 mm left/right; clamped to 40% of dimension at render (not rejected statically) | `scene/resolve.rs` |
-| Text `size` | 1..=2000 pt | `static_check.rs` (static numeric); `scene/resolve.rs` |
-| Text `lineHeight` | 0.5..=5.0 — static error `invalid_line_height` when numeric and outside range; also defensively clamped at render | `static_check.rs`; `scene/resolve.rs` |
-| Text `paragraphSpacing` | clamped to 0..=5.0 at render (not statically validated) | `scene/resolve.rs` |
-| Text `minSize` | clamped at render to `1..=size` (not statically validated) | `scene/resolve.rs` |
-| Text `letterSpacing` | finite only (no range) | `scene/resolve.rs` |
-| Table columns | 1..=50 | `static_check.rs`; `scene/resolve.rs` |
-| Paginating tables on a fixed page | ≤ 1 | `static_check.rs` `multiple_paginating_tables` |
-| Inline `data:image/...` in static scene | ≤ 4 KiB (`4,096` bytes) | `schema/mod.rs` `MAX_INLINE_DATA_URI_IN_SCENE_BYTES` |
-| Gradient stops | ≥ 2; offset `0..=1`; valid hex | `scene/mod.rs` `check_paint` |
-| Hybrid below-band clustering threshold | 12 pt; table below boundary tolerance 0.5 pt | `scene/resolve.rs` `BAND_GAP_THRESHOLD_PT` |
+| `pages` count | 1..=50 | `MAX_TEMPLATE_PAGES` |
+| Top-level elements per page | ≤ 2,000 | `MAX_ELEMENTS_PER_PAGE` |
+| Total recursive elements (all pages, incl. stack children) | ≤ 5,000 | `MAX_ELEMENTS_TOTAL` |
+| Stack nesting depth | ≤ 12 (13 levels rejected) | Static check |
+| Page size (resolved, pt) | 10..=5000 (both width & height) | Both static and runtime |
+| Geometry `x,y,w,h,rotate` | finite, `|v| <= 100000` | Static skips bind strings |
+| Margins | defaults 14 mm top/bottom, 15 mm left/right; clamped to 40% of dimension at render (not rejected statically) | Runtime clamped |
+| Text `size` | 1..=2000 pt | Static numeric check + runtime |
+| Text `lineHeight` | 0.5..=5.0 — static error `invalid_line_height` when numeric and outside range; also defensively clamped at render | Both static and runtime |
+| Text `paragraphSpacing` | clamped to 0..=5.0 at render (not statically validated) | Runtime clamped |
+| Text `minSize` | clamped at render to `1..=size` (not statically validated) | Runtime clamped |
+| Text `letterSpacing` | finite only (no range) | Runtime |
+| Table columns | 1..=50 | Static and runtime |
+| Paginating tables on a fixed page | ≤ 1 | `multiple_paginating_tables` |
+| Inline `data:image/...` in static scene | ≤ 4 KiB (`4,096` bytes) | `MAX_INLINE_DATA_URI_IN_SCENE_BYTES` |
+| Gradient stops | ≥ 2; offset `0..=1`; valid hex | `invalid_paint` |
+| Hybrid below-band clustering threshold | 12 pt; table below boundary tolerance 0.5 pt | `BAND_GAP_THRESHOLD_PT` |
 
 ### 2.3 Variables / schema limits
 
-| Limit | Value | Source |
+| Limit | Value | Notes |
 | --- | --- | --- |
-| Variable types | `string \| number \| boolean \| image \| color \| array` only | `schema/types.rs` `VarType`; `schema/mod.rs` raw scan |
-| Variables count | ≤ 200 | `schema/mod.rs` `MAX_VARIABLES` |
-| Variable key | 1..=128 chars; 1..=3 dot segments; segment `^[A-Za-z_][A-Za-z0-9_-]{0,63}$` | `schema/compile.rs` |
-| `itemFields` | 1..=60 fields; keys 1..=2 dot segments; no nested arrays | `schema/mod.rs` `MAX_ITEM_FIELDS`; `schema/compile.rs` |
-| Array length | `minItems` default 0; `maxItems` default 500; `maxItems` must be 1..=500; `minItems <= maxItems` | `schema/mod.rs` `MAX_ARRAY_ITEMS`; `schema/compile.rs` |
-| `enum` | 1..=100 entries; each matching the declared type | `schema/mod.rs` `MAX_ENUM_CHOICES` |
-| `itemEnum` | 1..=100 entries matching `itemType` | `schema/compile.rs` |
-| `label` | ≤ 64 chars | `schema/compile.rs` |
-| `description` | ≤ 240 chars | `schema/compile.rs` |
-| `maxLength` | **1..=1024** (Unicode chars at runtime) | `schema/mod.rs` `MAX_STRING_LENGTH_CAP`; `schema/compile.rs` |
-| `itemMaxLength` | 1..=1024 | `schema/compile.rs` |
-| Runtime string hard cap | **1024 UTF-8 bytes** regardless of `maxLength` | `schema/runtime.rs` `s.len() > MAX_STRING_LENGTH_CAP` |
-| Image string length | ≤ 512 KiB (`524,288` bytes) per image reference | `schema/mod.rs` `MAX_IMAGE_STRING_BYTES`; `bind/mod.rs` `MAX_BOUND_IMAGE_STRING_BYTES` |
+| Variable types | `string \| number \| boolean \| image \| color \| array` only | No `object`/`any`/`map`/`record` |
+| Variables count | ≤ 200 | `MAX_VARIABLES` |
+| Variable key | 1..=128 chars; 1..=3 dot segments; segment `^[A-Za-z_][A-Za-z0-9_-]{0,63}$` | Avoid hyphens if referenced in `computed` |
+| `itemFields` | 1..=60 fields; keys 1..=2 dot segments; no nested arrays | `MAX_ITEM_FIELDS` |
+| Array length | `minItems` default 0; `maxItems` default 500; `maxItems` must be 1..=500; `minItems <= maxItems` | `MAX_ARRAY_ITEMS` |
+| `enum` | 1..=100 entries; each matching the declared type | `MAX_ENUM_CHOICES` |
+| `itemEnum` | 1..=100 entries matching `itemType` | — |
+| `label` | ≤ 64 chars | — |
+| `description` | ≤ 240 chars | — |
+| `maxLength` | **1..=1024** (Unicode chars at runtime) | `MAX_STRING_LENGTH_CAP` |
+| `itemMaxLength` | 1..=1024 | — |
+| Runtime string hard cap | **1024 UTF-8 bytes** regardless of `maxLength` | CJK characters are 3 bytes each |
+| Image string length | ≤ 512 KiB (`524,288` bytes) per image reference | `MAX_IMAGE_STRING_BYTES` |
 
 ### 2.4 Liquid binding and computed limits
 
-| Limit | Value | Source |
+| Limit | Value | Notes |
 | --- | --- | --- |
-| Block nesting depth (`if`/`unless`/`case`/`for`) | ≤ 8 | `bind/parser.rs` `MAX_BLOCK_DEPTH` |
-| Cumulative `for` loop steps | ≤ 500 | `bind/eval.rs` `MAX_LOOP_STEPS` |
-| `for` integer range length `(start..end)` | ≤ 100 | `bind/eval.rs` `MAX_RANGE_LEN` |
-| Cumulative `assign` statements | ≤ 32 | `bind/eval.rs` `MAX_ASSIGNS` |
-| `split` filter elements | ≤ 1,024 | `bind/filters.rs` `MAX_SPLIT_ITEMS` |
-| Bound non-image string | ≤ 1,024 UTF-8 bytes (at render) | `bind/mod.rs` `MAX_BOUND_STRING_BYTES` |
-| Bound image `src` string | ≤ 512 KiB (at render) | `bind/mod.rs` `MAX_BOUND_IMAGE_STRING_BYTES` |
-| Computed formulas total | ≤ 100 | `expr.rs` `MAX_FORMULAS` |
-| Formula length | ≤ 512 chars | `expr.rs` `MAX_FORMULA_LEN` |
-| AST nesting depth | ≤ 16 (flat same-precedence chains excluded) | `expr.rs` `MAX_AST_DEPTH` |
-| AST node count | ≤ 256 | `expr.rs` `MAX_AST_NODES` |
-| Computed field names | `^[A-Za-z_][A-Za-z0-9_]*$`, ≤ 64 chars | `expr.rs` `is_valid_computed_field_name` |
+| Block nesting depth (`if`/`unless`/`case`/`for`) | ≤ 8 | `MAX_BLOCK_DEPTH` |
+| Cumulative `for` loop steps | ≤ 500 | `MAX_LOOP_STEPS` |
+| `for` integer range length `(start..end)` | ≤ 100 | `MAX_RANGE_LEN` |
+| Cumulative `assign` statements | ≤ 32 | `MAX_ASSIGNS` |
+| `split` filter elements | ≤ 1,024 | `MAX_SPLIT_ITEMS` |
+| Bound non-image string | ≤ 1,024 UTF-8 bytes (at render) | `MAX_BOUND_STRING_BYTES` |
+| Bound image `src` string | ≤ 512 KiB (at render) | `MAX_BOUND_IMAGE_STRING_BYTES` |
+| Computed formulas total | ≤ 100 | `MAX_FORMULAS` |
+| Formula length | ≤ 512 chars | `MAX_FORMULA_LEN` |
+| AST nesting depth | ≤ 16 (flat same-precedence chains excluded) | `MAX_AST_DEPTH` |
+| AST node count | ≤ 256 | `MAX_AST_NODES` |
+| Computed field names | `^[A-Za-z_][A-Za-z0-9_]*$`, ≤ 64 chars | No hyphens |
 
 ### 2.5 Asset / image limits
 
-| Limit | Value | Source |
+| Limit | Value | Notes |
 | --- | --- | --- |
-| Raster image (PNG/JPEG/GIF/WebP) | ≤ 5 MiB (`5,242,880` B) | `pdfpost-pdf/src/assets.rs` `MAX_IMAGE_BYTES` |
-| SVG | ≤ 1 MiB (`1,048,576` B) | `assets.rs` `MAX_SVG_BYTES` |
-| Pixels (all raster types, incl. WebP) | ≤ 40,000,000 | `assets.rs` `MAX_PIXELS` |
-| Remote images | ≤ 20 unique URLs/request; HTTPS only; 3 s timeout; no redirects; 5 MiB stream cap; 32 MiB/10 min cache (engine cache, unrelated to the 32 MiB batch payload) | `assets.rs`; `service.rs` |
-| Temp WebP | ≤ 512 KiB (`524,288` B); ≤ 40 MP; non-animated; exact RIFF length; `image/webp` only | `pdfpost-api/src/r2_storage.rs` `MAX_TEMP_RENDER_WEBP_BYTES`; `render_batch_tokens.rs` |
-| Temp files per batch | ≤ 200 WebP; `clientRef` ≤ 120 chars; `existingBatchToken` appends | `render_batch_tokens.rs` `MAX_TEMP_WEBP_FILES_PER_BATCH`, `MAX_CLIENT_REF_CHARS` |
-| Batch-token TTLs | token 900 s; presigned PUT 120 s; rate 60 token requests/min/ws | `render_batch_tokens.rs` |
-| Console asset upload | upload-token/delete 30 req/min/ws; token/PUT TTL 120 s; image MIME set + sizes above | `template_assets.rs`; `pdf_template.md` §6 |
-| R2 CSV (console only) | ≤ 32 MiB, 1 per batch | `r2_storage.rs` `MAX_TEMP_RENDER_CSV_BYTES` |
-| Workspace asset cache | 64 MiB `moka` (API resolver) | `pdfpost-api/src/pdf_templates/asset_resolver.rs` |
-| Asset delete grace | 30 days soft-delete | `pdf_template.md` §6.4; `models/pdf_template.md` |
+| Raster image (PNG/JPEG/GIF/WebP) | ≤ 5 MiB (`5,242,880` B) | `MAX_IMAGE_BYTES` |
+| SVG | ≤ 1 MiB (`1,048,576` B) | `MAX_SVG_BYTES` |
+| Pixels (all raster types, incl. WebP) | ≤ 40,000,000 | `MAX_PIXELS` |
+| Remote images | ≤ 20 unique URLs/request; HTTPS only; 3 s timeout; no redirects; 5 MiB stream cap; 32 MiB/10 min cache | Off by default on data plane |
+| Temp WebP | ≤ 512 KiB (`524,288` B); ≤ 40 MP; non-animated; exact RIFF length; `image/webp` only | Uploaded via batch token |
+| Temp files per batch | ≤ 200 WebP; `clientRef` ≤ 120 chars; `existingBatchToken` appends | — |
+| Batch-token TTLs | token 900 s; presigned PUT 120 s; rate 60 token requests/min/ws | — |
+| Console asset upload | upload-token/delete 30 req/min/ws; token/PUT TTL 120 s; image MIME set + sizes above | Console only |
+| R2 CSV (console only) | ≤ 32 MiB, 1 per batch | Console only |
+| Asset delete grace | 30 days soft-delete | Console only |
 
-### 2.6 Plans, quota, and rate limits (`pdfpost-api/config/plans.toml`)
+### 2.6 Plans, quota, and rate limits
 
 | Entitlement | Free | Pro | Business |
 | --- | ---: | ---: | ---: |
@@ -145,15 +143,14 @@ ref counting + asset existence, but does not render or fetch remote images.
 
 Other workspace/account limits: `max_active_api_keys = 50`, `max_mail_routing_rules = 50`,
 `max_workspaces_per_user = 10`, `max_owned_free_workspaces = 1`. Current plans are only `free`,
-`pro`, and `business` (`plans.toml`).
+`pro`, and `business`.
 Free plan hitting the template cap → `403 template_quota_exceeded` with `maxPdfTemplates` and
 `upgradeUrl`. Template preview is 30/h/ws; console version-diff is 60 rpm/ws; workspace RPM applies
 to all `/api/v1/*` endpoints (429 `rate_limit_exceeded` with `retryAfterSecs`, `limitRpm`, `Retry-After`).
 
 ## 3. Static (Layer 1) issue codes
 
-`422 template_schema_invalid` → `errors[]` entries `{ path, code, message }`. Codes
-(`pdfpost-pdf/src/error.rs::issue_code`):
+`422 template_schema_invalid` → `errors[]` entries `{ path, code, message }`:
 
 | Code | Cause / fix |
 | --- | --- |
@@ -279,10 +276,10 @@ returned when a forbidden image scheme is used under TempOnly/PublicInlineOnly.
 `GET /api/v1/templates/{id}` does **not** return `template_disabled` for unlaunched/disabled
 templates; it returns metadata plus `status`. Only render/validate/deliver enforce the enable gate.
 
-**HTTP extractor rejections (before handler validation)** are plain-text Axum responses, not the JSON error
+**HTTP JSON parser rejections (before handler validation)** are plain-text responses, not the JSON error
 envelope with an `error` code: invalid JSON → `400`, wrong/missing `Content-Type` → `415`, missing required
 body fields or wrong JSON types (e.g. `PUT` without `layout`/`variables`, or `POST /templates` without `name`)
-→ `422`, body over Axum's default 2 MiB limit → `413` ("Failed to buffer the request body: length limit
+→ `422`, body over the default 2 MiB limit → `413` ("Failed to buffer the request body: length limit
 exceeded"). Handle these by fixing the request shape/body size.
 
 The error table below covers application-level errors returned after the handler accepts the request.
@@ -313,36 +310,22 @@ The error table below covers application-level errors returned after the handler
 | `409 draft_already_exists` on create version | Template already has a draft | `PUT` the existing draft or ask a human to publish/delete it |
 | `409 template_version_not_draft` | PUT to active/published version | Create/find the draft; only drafts are writable |
 | `409`/`404` on publish/enable/delete via API | Console-only endpoints | Ask a human to perform it in the console |
-| HTTP `413` (plain rejection, no app error envelope) on template save | Request body exceeds Axum's default 2 MiB limit | Trim `layout`/`variables`/`computed`/`sampleData`; split content or move images to `builtin:`/`asset:`; target body ≤ 1.9 MiB |
+| HTTP `413` (plain rejection, no app error envelope) on template save | Request body exceeds the default 2 MiB limit | Trim `layout`/`variables`/`computed`/`sampleData`; split content or move images to `builtin:`/`asset:`; target body ≤ 1.9 MiB |
 
 ## 7. Runtime vs save-time nuances
 
 Current engine and API enforcement details that are easy to miss:
 
-| Area | Current behavior | Evidence |
-| --- | --- | --- |
-| String `maxLength` & runtime cap | `maxLength` / `itemMaxLength` are **1..=1024**; runtime rejects strings > **1024 UTF-8 bytes** even without `maxLength` | `schema/mod.rs`, `compile.rs`, `runtime.rs` |
-| Free plan PDF template cap | Free **10**; Pro/Business unlimited | `pdfpost-api/config/plans.toml`; `workspace_templates.rs` |
-| Margins `<= 0.4 × dimension` | Not statically checked; **clamped at render** | `static_check.rs`; `scene/resolve.rs` |
-| Table numeric column width > 0 | Not statically checked; fails at **render** (`500 render_failed`) | `static_check.rs`; `scene/resolve.rs` |
-| Malformed `builtin:` refs | Not caught at save time; fails at render (`400 asset_invalid_format` / `400 asset_not_found`) | `static_check.rs` |
-| `paragraphSpacing` / `minSize` | Clamped at render; not statically checked | `scene/resolve.rs` |
-| Plans defined in `plans.toml` | Only `free`, `pro`, and `business` exist | `plans.toml` |
-| `POST /api/v1/validate` response | Includes `tempAssets: <count>` alongside `recordCount`, `remoteImages`, `unknownFields` | `data_plane.rs` |
-| API request body limit | 32 MiB is the worker/R2 stored-payload read cap only, and the **effective API request body limit is Axum's default 2 MiB** (not overridden): >2 MiB is rejected at the HTTP layer (413). Keep template payloads + `sampleData` well under 2 MiB in total; MCP's 36 MiB acceptance does not raise the upstream API limit | `axum-core` `DEFAULT_LIMIT = 2_097_152`; `pdfpost-api/src/lib.rs`; `pdfpost-mcp/src/lib/config.ts` |
-| Console preview PDF page limit | Console `format: "pdf"` preview also uses `max_preview_pages` (30) as the output cap | `versions.rs` |
-| API payload assembly | `layout` holds `{unit, page, fonts, pages}`; `variables` and `computed` are sibling fields; `assemble_scene_v2_json` removes any nested `layout.computed` | `schema_codec.rs` |
-
-## 8. Sources
-
-- `pdfpost-pdf/src/schema/{mod.rs,types.rs,compile.rs,runtime.rs,static_check.rs,export.rs}`
-- `pdfpost-pdf/src/bind/{mod.rs,lexer.rs,parser.rs,filters.rs,eval.rs,lint.rs,tests.rs}`
-- `pdfpost-pdf/src/{expr.rs,assets.rs,service.rs,engine.rs,error.rs,fonts.rs}`
-- `pdfpost-pdf/src/scene/{mod.rs,model.rs,resolve.rs,assets.rs}`
-- `pdfpost-pdf/tests/engine_and_schema_tests.rs`
-- `pdfpost-api/src/pdf_templates/{schema_codec.rs,versions.rs,data_plane.rs,public_plane.rs,render_batch_tokens.rs,library.rs,asset_resolver.rs,workspace_templates.rs}`
-- `pdfpost-api/src/{templates.rs,template_assets.rs,library_seed.rs,error.rs,config.rs,lib.rs}`
-- `pdfpost-api/config/plans.toml`; `pdfpost-mcp/src/lib/config.ts`, `pdfpost-mcp/src/lib/mcp/tools/*.ts`
-- `pdfpost-worker/src/{batch_render.rs,email_deliver.rs}`
-- `architecture/designs/pdf_template_engine.md`; `architecture/apis/{pdf_template,open_api}.md`; `architecture/designs/pdf_render_jobs.md`
-- Executed engine checks: see `examples/README.md`
+| Area | Current behavior |
+| --- | --- |
+| String `maxLength` & runtime cap | `maxLength` / `itemMaxLength` are **1..=1024**; runtime rejects strings > **1024 UTF-8 bytes** even without `maxLength` |
+| Free plan PDF template cap | Free **10**; Pro/Business unlimited |
+| Margins `<= 0.4 × dimension` | Not statically checked; **clamped at render** |
+| Table numeric column width > 0 | Not statically checked; fails at **render** (`500 render_failed`) |
+| Malformed `builtin:` refs | Not caught at save time; fails at render (`400 asset_invalid_format` / `400 asset_not_found`) |
+| `paragraphSpacing` / `minSize` | Clamped at render; not statically checked |
+| Plans | Only `free`, `pro`, and `business` exist |
+| `POST /api/v1/validate` response | Includes `tempAssets: <count>` alongside `recordCount`, `remoteImages`, `unknownFields` |
+| API request body limit | 32 MiB is the documented batch cap only; the **effective API request body limit is currently 2 MiB**: >2 MiB is rejected at the HTTP layer (`413`). Keep template payloads + `sampleData` well under 2 MiB in total; MCP's 36 MiB acceptance does not raise the upstream API limit |
+| Console preview PDF page limit | Console `format: "pdf"` preview also uses `max_preview_pages` (30) as the output cap |
+| API payload assembly | `layout` holds `{unit, page, fonts, pages}`; `variables` and `computed` are sibling fields; any nested `layout.computed` is stripped |

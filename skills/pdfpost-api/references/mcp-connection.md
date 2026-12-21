@@ -19,7 +19,7 @@ PDFPost MCP is a **hosted remote Streamable HTTP service**. There is no stdio mo
 | Tools | 26 tools, bare names on the wire (`get_workspace`, `render_pdf`, ...); usually displayed as `mcp__pdfpost__<tool>` |
 | Health / descriptor | `GET /api/healthz` → `{status:"ok", service:"pdfpost-mcp", version:"0.1.0", transport:"streamable-http", endpoint:"/api/mcp"}`; `GET /` → service descriptor JSON |
 | Upstream API | Server-side `PDFPOST_API_BASE_URL` (default `https://api.pdfpost.app/api/v1`); a bare origin is normalized to `/api/v1` |
-| Runtime limits | Upstream timeout `PDFPOST_MCP_UPSTREAM_TIMEOUT_MS` default **60000 ms** (5000–600000); MCP request body `PDFPOST_MCP_MAX_BODY_BYTES` default **37748736** (36 MiB; 1024–64 MiB); route `maxDuration = 600`. **Effective tool-argument limit:** the upstream API keeps Axum's default ~2 MiB JSON body limit, so arguments whose JSON body exceeds ~2 MiB fail with `413` / tool error `http_413` even though the MCP transport allows 36 MiB. |
+| Runtime limits | Upstream timeout `PDFPOST_MCP_UPSTREAM_TIMEOUT_MS` default **60000 ms** (5000–600000); MCP request body `PDFPOST_MCP_MAX_BODY_BYTES` default **37748736** (36 MiB; 1024–64 MiB); route `maxDuration = 600`. **Effective tool-argument limit:** the upstream Open API currently enforces a default ~2 MiB JSON body limit, so arguments whose JSON body exceeds ~2 MiB fail with `413` / tool error `http_413` even though the MCP transport allows 36 MiB. |
 | Response headers | `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`; CORS headers only for allowlisted origins |
 
 ### HTTP behaviour by method
@@ -320,7 +320,7 @@ API keys are **never** configured on the server; they come from each MCP request
 | `PDFPOST_API_BASE_URL` | `https://api.pdfpost.app/api/v1` | Upstream base; bare origin auto-appends `/api/v1`; must be http(s), no credentials/query/fragment. |
 | `PDFPOST_MCP_UPSTREAM_TIMEOUT_MS` | `60000` | One upstream request (connect + response body read); `5000`–`600000`. |
 | `PDFPOST_MCP_CORS_ORIGINS` | empty (deny all `Origin`) | Comma-separated origins or `*`; invalid entries fail config. |
-| `PDFPOST_MCP_MAX_BODY_BYTES` | `37748736` (36 MiB) | MCP request body max; `1024`–`64 MiB`. This is the MCP transport cap only; the upstream API currently enforces Axum's ~2 MiB default JSON body limit, so larger payloads fail with `http_413`. If you raise the MCP/proxy limits, raise the API body limit too. |
+| `PDFPOST_MCP_MAX_BODY_BYTES` | `37748736` (36 MiB) | MCP request body max; `1024`–`64 MiB`. This is the MCP transport cap only; the upstream Open API currently enforces a default ~2 MiB JSON body limit, so larger payloads fail with `http_413`. If you raise the MCP/proxy limits, raise the API body limit too. |
 
 - `API Key` does not belong in `.env`, Docker images, or Git. The server has no artifact directory/TTL/public-URL config; `render_pdf` modes need no extra env.
 - Stateless and horizontally scalable: no shared volume, no session affinity. `GET /api/healthz` does not call upstream, so it stays 200 even if the API is unreachable (tool calls then surface `upstream_*` errors).
@@ -362,8 +362,8 @@ Client-side: `claude mcp list`, `codex mcp list`, or in the DSH/IDE session chec
 | Tool error `429` | Honor `retryAfterSecs` / `Retry-After`; workspace RPM (Free 20 / Pro 45 / Business 90 per min), preview 30/hour, batch-token 60/min. Back off; do not loop. |
 | `409 draft_already_exists` / `template_version_not_draft` / `idempotency_key_payload_mismatch` | See [errors-and-retries.md](errors-and-retries.md). |
 | `503 asset_storage_not_configured` / `artifact_write_failed` | Upstream R2 not configured or write failed; use `output:"stream"` for sync renders or retry with an idempotency key once storage is fixed. |
-| Tool error `http_400` / `http_415` / `http_422` (plain upstream text) | Upstream Axum extractor rejected the request: malformed JSON (`400`), wrong/missing `Content-Type` (`415`), missing required field or wrong JSON type (`422`). MCP normally prevents these via strict schemas; fix the arguments (the error `message` is the raw upstream text, not a domain error code). |
-| Tool error `http_413` / HTTP `413` ("body too large") | The effective upstream API body limit is ~2 MiB (Axum default), even though the MCP transport allows 36 MiB and docs mention a 32 MiB batch limit. Split the batch/recipients or reduce `data`; for MCP bodies >36 MiB or reverse-proxy limits, adjust `PDFPOST_MCP_MAX_BODY_BYTES` and the proxy together. |
+| Tool error `http_400` / `http_415` / `http_422` (plain upstream text) | Upstream JSON parser rejected the request: malformed JSON (`400`), wrong/missing `Content-Type` (`415`), missing required field or wrong JSON type (`422`). MCP normally prevents these via strict schemas; fix the arguments (the error `message` is the raw upstream text, not a domain error code). |
+| Tool error `http_413` / HTTP `413` ("body too large") | The effective upstream API body limit is ~2 MiB, even though the MCP transport allows 36 MiB and docs mention a 32 MiB batch limit. Split the batch/recipients or reduce `data`; for MCP bodies >36 MiB or reverse-proxy limits, adjust `PDFPOST_MCP_MAX_BODY_BYTES` and the proxy together. |
 | Tools not listed / server not connecting | Check the client's server name/path: DSH `transport: streamable-http` + `url`; Claude `--transport http`; Codex `[mcp_servers.pdfpost] url`; Cursor/Windsurf `url` (not `serverUrl`); Cline `"type":"streamableHttp"`; VS Code `servers` (or `mcpServers` for Copilot portable). Confirm the client supports remote Streamable HTTP (stdio-only clients cannot connect). |
 | Client sends tools as `mcp__pdfpost__get_workspace` but not `get_workspace` | Expected display naming by harnesses; the wire name is always bare. DSH/Claude/Codex style `mcp__<serverName>__<tool>` when `serverName`/key is `pdfpost`. |
 
@@ -376,13 +376,3 @@ Client-side: `claude mcp list`, `codex mcp list`, or in the DSH/IDE session chec
 - No PDF storage, download proxy, or `/api/artifacts` route; artifacts and batch ZIPs are served by upstream R2 presigned URLs.
 - No automatic upstream retries and no request/response replay storage.
 - No API-key persistence or logging; keys are not server env config.
-
-## Sources
-
-- `pdfpost-mcp/README.md` — positioning, 26 tools, output delivery, auth/error model, config/deployment, known limits.
-- `pdfpost-mcp/docs/clients.md` — client syntax for DSH, Claude Code, Codex CLI, Cursor, VS Code, Cline, Windsurf/Devin (checked 2026-12-19); credential references.
-- `pdfpost-mcp/src/app/api/mcp/route.ts` — POST/GET/DELETE/OPTIONS behaviour, 401 + `WWW-Authenticate`, 405, CORS, stateless transport, `enableJsonResponse`, `maxRequestBodySize`, `maxDuration`.
-- `pdfpost-mcp/src/lib/api-key.ts`, `src/lib/config.ts`, `src/lib/mcp/http-utils.ts`, `src/lib/mcp/api-client.ts`, `src/lib/mcp/result.ts`, `src/lib/mcp/tools/render-result.ts`, `src/lib/mcp/server.ts`, `src/lib/mcp/instructions.ts`, `src/lib/version.ts`.
-- `pdfpost-mcp/src/app/api/healthz/route.ts`, `src/app/route.ts`, `next.config.ts` (`/mcp` rewrite), `.env.example`.
-- `pdfpost-mcp/tests/*.test.ts`, `scripts/e2e-http.mjs` — raw HTTP cases (401/403/405/CORS/alias/fallback), stream/artifact behavior, abort handling.
-- `pdfpost-landpage/src/lib/agent-skill.ts` — public baseline; `architecture/apis/open_api.md` §1.1 and `architecture/apis/api_key.md` §4.2 — source attribution.

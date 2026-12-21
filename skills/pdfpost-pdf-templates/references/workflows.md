@@ -154,10 +154,10 @@ Where `my-draft-body.json` has the shape:
 
 - `layout` and `variables` are **required**; `computed` omitted/null **clears** computed; `sampleData`
   and `changelog` omitted are **preserved**; `schemaVersion` omitted defaults to `2`.
-- Omitting a required body field (or sending the wrong JSON type) is an **Axum extractor rejection**:
+- Omitting a required body field (or sending the wrong JSON type) is a **JSON parser rejection**:
   plain-text `422` (or `400` for invalid JSON, `415` for a bad `Content-Type`), not the JSON error envelope
   with an `error` code. Fix the request shape; do not look for `error` in the response.
-- **Body size:** the API keeps Axum's default 2 MiB JSON body limit (not overridden), so the entire request
+- **Body size:** the API enforces a default 2 MiB JSON body limit, so the entire request
   body (`layout` + `variables` + `computed` + `sampleData` + envelope) must be under **2 MiB**; larger bodies
   are rejected at the HTTP layer (413, not the app error envelope). Keep it ≤ 1.9 MiB for headroom.
 - Success `200`: `{ versionId, templateId, status: "draft", pageFormat, paginationMode, schemaHash,
@@ -425,16 +425,7 @@ The MCP server automatically adds `X-PDFPost-Source: mcp`; raw REST callers can 
 - `429`: honor `Retry-After` / `retryAfterSecs`. Preview is limited to 30/h/ws; workspace RPM
   Free 20 / Pro 45 / Business 90.
 - `400`/`409`/`422` are deterministic payload/state errors — fix the request, do not retry blindly.
-- HTTP `413` on a template save (plain Axum rejection, no `error` field) means the JSON body exceeded the
-  un-overridden 2 MiB Axum limit; shrink the payload rather than retrying.
+- HTTP `413` on a template save (plain rejection, no `error` field) means the JSON body exceeded the
+  2 MiB API body limit; shrink the payload rather than retrying.
 - `503 asset_storage_not_configured` / `artifact_write_failed`: no quota was charged; use `stream`
   output or retry later.
-
-## 12. Sources
-
-- `architecture/apis/open_api.md` §1, §5, §7, §8, §9
-- `architecture/apis/pdf_template.md` §3, §4, §6, §7, §9
-- `pdfpost-api/src/lib.rs` (routes); `pdfpost-api/src/pdf_templates/{data_plane.rs,versions.rs,render_batch_tokens.rs}`
-- `pdfpost-api/src/error.rs` (codes/status); `pdfpost-api/src/templates.rs` (limits)
-- `pdfpost-mcp/src/lib/mcp/tools/{pdf.ts,render.ts,shared.ts}`; `pdfpost-mcp/README.md`
-- `examples/*.json` (validated against the real engine; see `examples/README.md`)

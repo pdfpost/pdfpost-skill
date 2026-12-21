@@ -2,7 +2,7 @@
 
 An **Agent Skills** capability pack for AI agents working with [**PDFPost**](https://pdfpost.app/). Structured in the standard [Agent Skills](https://agentskills.io) format (`SKILL.md` + `references/` + `examples/`), it teaches agents how to render PDFs, **author PDF templates**, **create and send email templates**, and navigate the full Open API / MCP contract, parameters, and limits—ready for on-demand loading in any compatible harness.
 
-> **Why this repository exists**: The compact public skill on the website (`pdfpost-landpage/src/lib/agent-skill.ts` → [`https://pdfpost.app/SKILL.md`](https://pdfpost.app/SKILL.md)) is only an API quick overview, which is rarely enough for an agent to produce **validation-passing template JSON** or use email templates reliably. This repository adds full Scene JSON layouts, controlled Shopify Liquid bindings (Tier 1 + Tier 2), computed formulas, asset policies, email merged schemas and attachment slots, mail routing, complete parameter/limit tables, copy-pasteable examples, and the sharpest gotchas you cannot infer from endpoint signatures alone.
+> **Why this repository exists**: The compact public skill on the website ([`https://pdfpost.app/SKILL.md`](https://pdfpost.app/SKILL.md)) is only an API quick overview, which is rarely enough for an agent to produce **validation-passing template JSON** or use email templates reliably. This repository adds full Scene JSON layouts, controlled Shopify Liquid bindings (Tier 1 + Tier 2), computed formulas, asset policies, email merged schemas and attachment slots, mail routing, complete parameter/limit tables, copy-pasteable examples, and the sharpest gotchas you cannot infer from endpoint signatures alone.
 
 All repository documentation, skills, and comments are written in **English** (preserving exact JSON field names, error codes, and literal server default strings verbatim).
 
@@ -107,34 +107,15 @@ The script resolves repository paths relative to its own location, so you can ru
 - `SKILL.md` frontmatter (`name` matches directory and follows the Agent Skills spec, `description` length and triggers, `compatibility`/`metadata`, non-empty body, line count);
 - All relative Markdown links (including cross-skill links; errors on links escaping the repo or pointing into `docs/`);
 - All `skills/**/*.json` files (especially `examples/`) parse cleanly;
-- Plan/limit consistency against `../pdfpost-api/config/plans.toml` (Free/Pro/Business quotas, batch sizes, RPM, retention, template/channel/member caps), plus preview 30/h, `cc` ≤ 10, attachments ≤ 10 / 18 MiB, 50/100 pages, 2 MiB / 512 KiB, 25 versions, 100 logs, 200 WebP files, 60 token req/min, etc.;
-- Confirmed cross-cutting behavior: `maxLength` 1024 and runtime 1024-byte cap, controlled Shopify Liquid (Tier 1 + Tier 2, 33 filters, `MAX_LOOP_STEPS = 500`, rejecting legacy Mustache syntax), effective ~2 MiB JSON body limit (Axum default vs documented 32 MiB / MCP 36 MiB), 202 shapes (`render/batch` → `statusUrl`, `deliver*` → `pollUrl`, plus `estimatedAttachments` and no `total` on single delivery), 6-counter `deliverySummary`, and `managed_domain` filtering;
-- Documentation coverage of all 26 MCP tools and 26 Open API endpoints (checked against `../pdfpost-mcp/tests/tools.test.ts` and `../architecture/apis/open_api.md` §2), plus detection of invented tool names, unknown `/api/v1/*` paths, and wrong HTTP methods;
+- Plan/limit consistency against the canonical plan definitions (Free/Pro/Business quotas, batch sizes, RPM, retention, template/channel/member caps), plus preview 30/h, `cc` ≤ 10, attachments ≤ 10 / 18 MiB, 50/100 pages, 2 MiB / 512 KiB, 25 versions, 100 logs, 200 WebP files, 60 token req/min, etc.;
+- Confirmed cross-cutting behavior: `maxLength` 1024 and runtime 1024-byte cap, controlled Shopify Liquid (Tier 1 + Tier 2, 33 filters, `MAX_LOOP_STEPS = 500`, rejecting legacy Mustache syntax), effective ~2 MiB JSON body limit (API default vs documented 32 MiB / MCP 36 MiB), 202 shapes (`render/batch` → `statusUrl`, `deliver*` → `pollUrl`, plus `estimatedAttachments` and no `total` on single delivery), 6-counter `deliverySummary`, and `managed_domain` filtering;
+- Documentation coverage of all 26 MCP tools and 26 Open API endpoints against the embedded canonical baselines, plus detection of invented tool names, unknown `/api/v1/*` paths, and wrong HTTP methods;
 - Hygiene: possible leaked `ppk_` keys, bearer tokens, private/cloud keys, signed URLs, absolute host paths, and `TODO`/placeholder markers.
 
-Exit codes: `0` = no errors (warnings allowed), `1` = errors found, `2` = checker crash. When sibling source repos (`../pdfpost-api`, `../pdfpost-mcp`, `../architecture`) are absent, the script falls back to embedded canonical baselines and emits a warning.
+Exit codes: `0` = no errors (warnings allowed), `1` = errors found, `2` = checker crash.
 
 If you want to run the official validator from the gitignored reference clone at `docs/agentskills/`:
 
 ```bash
 # Example: uvx --from ./docs/agentskills/skills-ref skills-ref validate skills/pdfpost-pdf-templates
 ```
-
----
-
-## Sources of Truth & Maintenance
-
-- **Highest authority**: Workspace `architecture/apis/`, `architecture/models/`, and `architecture/designs/` (taking precedence over baseline docs `01`–`16`). For implementation details, defer to `pdfpost-pdf/src/`, `pdfpost-api/src/`, `pdfpost-api/config/plans.toml`, and `pdfpost-mcp/`. When docs and code disagree, **implementation wins**—update the docs to match.
-- Whenever product behavior changes (plans/quotas, endpoints/tools, template schema/DSL/expressions, email merge rules, MCP client configs), follow the Sync Checklist in [AGENTS.md](AGENTS.md) and run `node scripts/check-repo.mjs`.
-- `docs/agentskills/` is for authoring reference only and is not distributed with this repository; see the clone for its license (Apache-2.0 for code, CC-BY-4.0 for docs).
-
----
-
-## Related Repositories
-
-- Workspace overview: [../agents.md](../agents.md)
-- Architecture & contracts: [../architecture/agents.md](../architecture/agents.md) (`apis/open_api.md`, `apis/pdf_template.md`, `apis/email_template.md`, `models/`, `designs/`)
-- PDF engine: [../pdfpost-pdf/agents.md](../pdfpost-pdf/agents.md)
-- Core API: [../pdfpost-api/agents.md](../pdfpost-api/agents.md) (`config/plans.toml`, `assets/library/*/template.json`)
-- Hosted MCP: [../pdfpost-mcp/agents.md](../pdfpost-mcp/agents.md), [`docs/clients.md`](../pdfpost-mcp/docs/clients.md)
-- Public website skill baseline: [`pdfpost-landpage/src/lib/agent-skill.ts`](../pdfpost-landpage/src/lib/agent-skill.ts) ([`https://pdfpost.app/SKILL.md`](https://pdfpost.app/SKILL.md))

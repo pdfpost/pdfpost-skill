@@ -6,7 +6,7 @@ cell templates, or `render_pdf_batch` `filenameRule` strings — or you hit `inv
 an `undeclared_variable` warning.
 
 PDFPost PDF templates use a **controlled Shopify Liquid subset (Tier 1 + Tier 2)** evaluated purely
-in Rust (`pdfpost-pdf/src/bind/`). It has strict tag and filter allowlists, bounded loop steps,
+with strict tag and filter allowlists, bounded loop steps,
 bounded assignments, and byte caps so user data can never escape into Typst source or exhaust memory.
 All results are written to `/scene.json` as plain JSON values.
 
@@ -240,7 +240,7 @@ is precompiled as a `CompiledBindValue` and evaluated per row with `LayeredScope
 
 ## 11. Static lint and resource limits
 
-Layer 1 static validation (`pdfpost-pdf/src/bind/lint.rs`) runs `lint_bind_string`:
+Layer 1 static validation checks every bind string:
 
 - **Blocking errors (`422 template_schema_invalid`, code `invalid_bind_syntax`):** unclosed
   delimiters/comments, forbidden or unknown tags, unknown filters, bad arity/named arguments,
@@ -300,17 +300,3 @@ Layer 1 static validation (`pdfpost-pdf/src/bind/lint.rs`) runs `lint_bind_strin
 | Nested loops exceeding 500 total iterations | `500 render_failed` | Bound arrays with `limit:` or `maxItems`, or aggregate in `computed` |
 | Putting `{{ _index }}` in `header`, `data`, or page-level text | Resolves to empty (no warning) | Use `_index` only inside `table.columns[].cell` |
 | `visible: "{{ count }}"` where `count` is `"0"` (string) | **Kept** (`visible_truthy("0")` is true) | Pass a number/boolean or compare in `computed` |
-
-## 14. Sources
-
-- `pdfpost-pdf/src/bind/mod.rs` (entry points, `contains_template_syntax`, `CompiledBindValue`, `visible_truthy`, `display`, 1 KiB / 512 KiB caps)
-- `pdfpost-pdf/src/bind/lexer.rs` (quote-aware scanning, whitespace trimming, nested/inline comments)
-- `pdfpost-pdf/src/bind/parser.rs` (expression grammar, right-associative `and`/`or`, Tier 1/2 tags, strict allowlist)
-- `pdfpost-pdf/src/bind/filters.rs` (33 built-in filters, `MAX_SPLIT_ITEMS`, bounded string/date helpers)
-- `pdfpost-pdf/src/bind/eval.rs` (`liquid_truthy`, `empty`/`blank`, 4-layer resolution, `MAX_LOOP_STEPS`, `MAX_RANGE_LEN`, `MAX_ASSIGNS`)
-- `pdfpost-pdf/src/bind/lint.rs` (lexical-scope `lint_bind_string`, `lint_bind_syntax_only`)
-- `pdfpost-pdf/src/bind/tests.rs` (unit tests for Tier 1 + Tier 2, all 33 filters, limits, and errors)
-- `pdfpost-pdf/src/json_path.rs` (`LayeredScope`, row/root lookup precedence, `_index`)
-- `pdfpost-pdf/src/scene/resolve.rs` (`prune_elements`, table cell compilation)
-- `pdfpost-pdf/src/schema/{mod,static_check}.rs` (`declared_paths`/`declared_roots`, lint wiring)
-- `architecture/designs/pdf_template_engine.md` §5

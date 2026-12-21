@@ -151,7 +151,7 @@ Consequences and rules:
     compare deeply; `false == 0` is `false`).
 - `<`, `<=`, `>`, `>=`: both sides coerced with `to_num`, compared as numbers. Thus
   `"10" < "9"` is `false` (numeric 9 < 10) and `true > 0` is `true`.
-- `&&` / `||`: evaluate the left side first; short-circuit; return a **boolean** using `expr.rs`'s
+- `&&` / `||`: evaluate the left side first; short-circuit; return a **boolean** using the expression engine's
   own independent local `truthy` (decoupled from Liquid's `liquid_truthy`: `null`, `false`, `0`,
   `NaN`/non-finite, blank/`"false"` strings, `[]`, `{}` are false; everything else is true). See the
   three-way truthiness comparison in [liquid-bindings.md](liquid-bindings.md#4-truthiness-three-distinct-rules-emptyblank-and-operators).
@@ -275,17 +275,3 @@ Common authoring mistakes:
   `{{ x | number: 2 }}`.
 - Expecting `count(items)` to be usable as a function call inside Liquid tags: Liquid supports
   `items.size` / `items | size`, or compute `"hasItems": "count(items) > 0"` in `computed`.
-
-## 10. Sources
-
-- `pdfpost-pdf/src/expr.rs` (lexer, parser, precedence, independent local `truthy`, AST depth/nodes,
-  builtins, topo sort, eval, computed-spec validation, unit tests for topological order, cycles,
-  division by zero, numeric equality)
-- `pdfpost-pdf/src/json_path.rs` (`LayeredScope` zero-copy row + root lookup)
-- `pdfpost-pdf/src/schema/compile.rs` (`array_item_field_names`, collision checks)
-- `pdfpost-pdf/src/schema/mod.rs` (template-definition validation wiring computed into declared
-  paths/roots and static result)
-- `pdfpost-pdf/src/service.rs` (`CompiledComputed::apply` in the render pipeline)
-- `architecture/designs/pdf_template_engine.md` §4
-- Verified against the real engine: cycle/collision/target/length rejection and evaluation runs were
-  executed; exact numeric outputs are covered by `expr.rs` unit tests.

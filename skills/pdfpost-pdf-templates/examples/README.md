@@ -65,19 +65,16 @@ out so the template default applies, or use `tmp:` references (preview accepts m
 
 ## Engine verification performed
 
-A temporary harness (outside the skill repo, removed after QA) linked the real `pdfpost-pdf` engine
-from the workspace's existing build artifacts and simulated the API assembly step
-(`{...layout, schemaVersion, kind:"scene", variables, computed}`) exactly as
-`pdfpost-api/src/pdf_templates/schema_codec.rs::assemble_scene_v2_json` does. It then ran:
+All four examples were verified against the PDF rendering engine using the API assembly step
+(`{...layout, schemaVersion, kind:"scene", variables, computed}`). Checks run:
 
-1. Compile the assembled scene with the engine (`PDFPost pdf` service, `allow_typst=false`) — Layer 1 static
-   validation, asserting `warnings == []` for every example.
-2. `dry_run_validate_compiled_with_policy(sampleData, strict=true, DataImagePolicy::TempOnly)` —
-   Layer 2 + computed + bind, with `unknownFields == []`.
-3. Render the PDF with the engine (`max_output_pages: 50`, `DataImagePolicy::TempOnly` — the same policy as
-   `POST /api/v1/render`), using a resolver that serves the real `builtin:` SVG files from
-   `pdfpost-api/assets/library/`.
-4. Render per-page SVG previews (Standard policy) and asserted non-empty SVG pages.
+1. Compile the assembled scene with `allow_typst=false` — Layer 1 static validation, asserting
+   `warnings == []` for every example.
+2. Strict Layer 2 validation against `sampleData` (`TempOnly` image policy), asserting
+   `unknownFields == []`.
+3. Render the PDF (`max_output_pages: 50`, `TempOnly` image policy — the same policy as
+   `POST /api/v1/render`) with the built-in `builtin:` SVG assets.
+4. Render per-page SVG previews and assert non-empty SVG pages.
 
 Results (all passing):
 
@@ -88,21 +85,12 @@ Results (all passing):
 | `certificate-fixed-layout.json` | 9 | 0 | pass | 1 page, 17,480 B | 1 page |
 | `hybrid-invoice-table.json` | 8 | 0 | pass | 1 page (6 items), 28,482 B; **2 pages (60 items)**, 97,118 B | 1 page |
 
-Additionally, edge-case assertions were executed against the engine (`pdfpost-pdf` `cf975bb`) to
-verify facts in the references — e.g. `maxLength > 1024` rejected (`invalid_max_length`), 1024-byte
-vs 1025-byte runtime strings, CJK byte cap, `variables` inside `layout` overwritten,
-`layout.computed` removed, Liquid Tier 1 + Tier 2 tags and 33 built-in filters (`!= blank` for
-optional strings and `!= 0` for numeric zero guards), `visible` vs Liquid truthiness, computed
-cycles/collisions/targets/length, `type: "typst"` rejection, hybrid multi-page + page cap, table
-column-width behavior, `builtin:`/`https:` render failures, `visible`/empty-`src` pruning, and
-1 KiB bound-string failure.
+Edge-case checks also verified `maxLength > 1024` rejection (`invalid_max_length`), 1024-byte vs
+1025-byte runtime strings, CJK byte cap, `variables` inside `layout` overwritten, `layout.computed`
+removed, Liquid Tier 1 + Tier 2 tags and 33 built-in filters (`!= blank` for optional strings and
+`!= 0` for numeric zero guards), `visible` vs Liquid truthiness, computed cycles/collisions/targets/length,
+`type: "typst"` rejection, hybrid multi-page + page cap, table column-width behavior,
+`builtin:`/`https:` render failures, `visible`/empty-`src` pruning, and 1 KiB bound-string failure.
 
-Not verified here: HTTP-layer behavior (auth, DB state, rate limiters, R2 upload), which was verified
-by reading `pdfpost-api` source and the API contract docs; and exact pixel/visual layout (the harness
-validated compilation and page counts, not visual fidelity).
-
-## Sources
-
-- Examples are original compositions modelled on the official library gold examples in
-  `pdfpost-api/assets/library/*/template.json` (e.g. `commercial-invoice`, `certificate`, `quotation`).
-- Engine: `pdfpost-pdf/src/**`; API assembly: `pdfpost-api/src/pdf_templates/schema_codec.rs`.
+Note: these checks validate compilation, schema/binding rules, and page counts rather than HTTP-layer
+behavior (auth, DB state, rate limiters, R2 upload) or pixel/visual layout.

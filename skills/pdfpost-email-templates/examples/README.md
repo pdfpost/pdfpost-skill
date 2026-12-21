@@ -84,6 +84,4 @@ jq -r '.attachments | length' examples/invoice-email-with-pdf-attachment.json
 
 The examples are payloads only. To validate them end-to-end, create the template against your workspace, read back `inputSchema` from `GET /api/v1/email-templates/{id}`, validate `sampleData` against it (the console `test-deliver` preview is free), and only then publish and deliver.
 
-## Sources
-
-Field names, defaults, and limits follow `pdfpost-api/src/email_templates/{schema_merger,templates,versions,data_plane,sanitizer}.rs`, `pdfpost-api/src/error.rs`, `pdfpost-mcp/src/lib/mcp/tools/{email,deliver,shared}.ts`, and `architecture/apis/open_api.md` §6. See [../references/template-json.md](../references/template-json.md) and [../references/delivery-and-routing.md](../references/delivery-and-routing.md).
+See [../references/template-json.md](../references/template-json.md) and [../references/delivery-and-routing.md](../references/delivery-and-routing.md) for full field names, defaults, and limits.

@@ -2,11 +2,11 @@
 
 **When to read this:** you need to check a plan, quota, rate limit, retention window, or numeric cap for email templates/delivery; you want to know *where* a rule is enforced (draft save vs publish vs submission vs worker); or you received an error code and need the cause and fix.
 
-Numbers below are verified against `pdfpost-api/config/plans.toml` and implementation code. Cross-cutting plan/limit tables live in [../pdfpost-api/references/limits-and-plans.md](../../pdfpost-api/references/limits-and-plans.md); this file covers the email domain in detail.
+Cross-cutting plan/limit tables live in [../pdfpost-api/references/limits-and-plans.md](../../pdfpost-api/references/limits-and-plans.md); this file covers the email domain in detail.
 
 ## 1. Plans and entitlements
 
-`pdfpost-api/config/plans.toml` defines only `free`, `pro`, and `business`.
+Only `free`, `pro`, and `business` plans exist.
 
 | Entitlement | Free | Pro | Business |
 | --- | ---: | ---: | ---: |
@@ -27,7 +27,7 @@ Email-specific plan gating:
 
 - Every `/api/v1/email-templates*` and `/api/v1/deliver*` endpoint requires `allow_email_delivery = true`; Free → `403 plan_email_not_supported` (`upgradeUrl: "/app/billing"`), including on email-template read endpoints. Console `test-deliver` also requires Pro+. Delivery-job polling (`GET /api/v1/jobs/{jobId}`) is the exception: it authenticates with `render` **or** `email` and then enforces the scope matching the job type, but does not re-check `allow_email_delivery` — an email-scoped key on a downgraded Free workspace can still poll an existing delivery job.
 - Creating an API key with the `email` scope on Free → `403 plan_email_not_supported`. An email-scoped key created while on Pro/Business is kept after a downgrade to Free, but every email endpoint re-checks the current workspace plan and returns `403 plan_email_not_supported` while the workspace is Free.
-- There is no `email_template` count quota in `plans.toml` or the email module (no cap analogous to `max_pdf_templates`).
+- There is no email template count quota (no cap analogous to `max_pdf_templates`).
 - Mail channel count is enforced on channel creation (`403 mail_channel_quota_exceeded`, `channelLimit`) and on re-enabling `plan_downgraded` channels. On Business → Pro downgrade, excess channels are paused with `pausedReason: "plan_downgraded"`; Pro/Business → Free pauses all channels with a 30-day credential-purge grace period. Channel configuration is console-only.
 
 ## 2. Email template and content limits
@@ -54,7 +54,7 @@ Email-specific plan gating:
 | Email template list | `limit` default 20, clamped 1..=100; `status` default `enabled` | v1 list |
 | Template detail metrics window | 30 days (`metrics30d`); `emailDeltaPct` compares with the previous 30 days | v1 detail |
 | `data` payload | Must be a JSON object; closed schema validation | Deliver submission |
-| Batch deliver payload | Documented contract: stored payload ≤ 32 MiB (worker read cap `MAX_DELIVER_PAYLOAD_BYTES`); MCP request body cap 36 MiB (`PDFPOST_MCP_MAX_BODY_BYTES`, default 37,748,736 bytes). **Current HTTP reality:** the API router does not raise Axum's default 2 MiB JSON body limit (2,097,152 bytes), so raw JSON request bodies above ~2 MiB are rejected with `413` before the handler. Keep JSON request bodies under 2 MiB; the 32 MiB figure applies to the stored payload/worker path. | Worker / MCP / Axum |
+| Batch deliver payload | Documented contract: stored payload ≤ 32 MiB; MCP request body cap 36 MiB (`PDFPOST_MCP_MAX_BODY_BYTES`, default 37,748,736 bytes). **Current HTTP reality:** the Open API enforces a default 2 MiB JSON body limit (2,097,152 bytes), so raw JSON request bodies above ~2 MiB are rejected with `413` before the handler. Keep JSON request bodies under 2 MiB. | Worker / MCP / API |
 | Job error list | ≤ 100 errors returned; `totalErrors` reflects all failed items | Job view |
 | Batch validation field errors | ≤ 50 entries in `fields[]` | Batch submission |
 | Temporary batch payload object | Private R2 object `payloads/temp/{workspace_id}/{job_id}.json`; 1-day object TTL; deleted after the job completes | Worker/API infra |
@@ -108,7 +108,7 @@ Email-specific plan gating:
 
 | Stage | What is checked | What is **not** checked here |
 | --- | --- | --- |
-| Request-shape (all JSON endpoints) | JSON syntax, `Content-Type: application/json`, required body fields present and correctly typed, body within Axum's 2 MiB default limit | Anything past this table (handled by the handler) |
+| Request-shape (all JSON endpoints) | JSON syntax, `Content-Type: application/json`, required body fields present and correctly typed, body within the default 2 MiB limit | Anything past this table (handled by the handler) |
 | Create template (`POST /api/v1/email-templates`) | Plan gate; name/description; subject; bodyFormat; bodyContent byte size; interpolation; variable schema; slot normalization; sampleData object + size; changelog; routing binding existence/ownership; PDF enabled + active + pin; merged-schema compile; conflict | `sampleData` vs merged schema; channel health; email addresses |
 | Draft update (`PUT .../versions/{id}`) | Same content checks (subject/bodyFormat/bodyContent/variables required; omitted optional reset); plan gate; PDF resolution (revalidated); merged-schema compile/conflict; draft status | `sampleData` vs schema; channel health |
 | Draft create (`POST .../versions`) | Direct mode: same as update; clone mode: source not draft, source belongs to template, dropped invalid attachments, variables parsed leniently | Clone mode does not compile the merged schema; publish/PUT will |
@@ -200,14 +200,14 @@ These appear in `GET /api/v1/jobs/{jobId}` → `errors[]` (`errorCode`) and/or a
 
 ### 7.4 Raw HTTP request-shape errors (before handler validation)
 
-Handlers take `Json<T>` directly; Axum's extractor rejections are **plain-text** responses, not the JSON error envelope. They are not domain error codes:
+JSON parser rejections before a handler runs are **plain-text** responses, not the JSON error envelope. They are not domain error codes:
 
 | Condition | HTTP | Body |
 | --- | ---: | --- |
 | Missing or non-JSON `Content-Type` on an endpoint with a required JSON body | `415` | `Expected request with Content-Type: application/json` |
 | Malformed JSON (or empty body with `Content-Type: application/json`) | `400` | `Failed to parse the request body as JSON` |
-| Valid JSON that does not deserialize: missing required field or wrong type (for example `name` omitted on create; `subject`/`bodyFormat`/`bodyContent`/`variables` omitted on `PUT`; a slot without `filenameRule`; `emailTemplateId` or `to` omitted on deliver; `cc: null`; `recipients: null`; `attachments: null` on a draft `PUT`) | `422` | `Failed to deserialize the JSON body into the target type: …` (includes the serde field path) |
-| Request body larger than Axum's default 2 MiB limit (2,097,152 bytes) | `413` | `Failed to buffer the request body: length limit exceeded` |
+| Valid JSON that does not deserialize: missing required field or wrong type (for example `name` omitted on create; `subject`/`bodyFormat`/`bodyContent`/`variables` omitted on `PUT`; a slot without `filenameRule`; `emailTemplateId` or `to` omitted on deliver; `cc: null`; `recipients: null`; `attachments: null` on a draft `PUT`) | `422` | `Failed to deserialize the JSON body into the target type: …` (includes the offending field path) |
+| Request body larger than the default 2 MiB limit (2,097,152 bytes) | `413` | `Failed to buffer the request body: length limit exceeded` |
 
 Notes:
 
@@ -215,7 +215,7 @@ Notes:
 - `null` is accepted for `Option` fields (`versionId`, `replyTo`, `attachments` on delivery, `channelId`, `routingRuleId`) and means omitted. `cc` (a non-optional `Vec`), `recipients`, and `attachments` on a draft `PUT` do not accept `null`; send `[]` or omit them.
 - `data: null` passes the JSON layer and fails merged-schema validation as `422 schema_validation_failed` (`path: "$"`, `code: "invalid_type"`). Omit `data` or send `{}` instead.
 - `POST /api/v1/email-templates/{id}/versions` accepts an optional JSON body: sending no body and no `Content-Type` is treated as an empty request (clone mode); sending `Content-Type: application/json` with an empty body is a `400` syntax error — send `{}` instead.
-- The 2 MiB limit is Axum's default; the router (`pdfpost-api/src/lib.rs::build_router`) adds no `DefaultBodyLimit` override. Template `bodyContent` (≤ 512 KiB) + `sampleData` (≤ 512 KiB) + variables/attachments and deliveries with many recipients must stay under it. See the doc-vs-code note below.
+- The 2 MiB limit is the Open API server's default JSON body cap. Template `bodyContent` (≤ 512 KiB) + `sampleData` (≤ 512 KiB) + variables/attachments and deliveries with many recipients must stay under it. See the behavior notes below.
 
 ## 8. Idempotency and retries
 
@@ -225,24 +225,17 @@ Notes:
 - On 429, wait for `retryAfterSecs` / `Retry-After`. On 5xx from transport (not a domain error), retry with the same idempotency key.
 - Polling `GET /api/v1/jobs/{jobId}` consumes workspace RPM; use exponential-ish backoff and avoid parallel poll storms.
 
-## 9. Doc-vs-code notes
+## 9. Behavior notes
 
-- **JSON body limit:** the documented batch contract and MCP configuration describe bodies up to 32 MiB (MCP request body 36 MiB), and the worker reads stored batch payloads up to `MAX_DELIVER_PAYLOAD_BYTES = 32 MiB`. However, `pdfpost-api/src/lib.rs::build_router` does not raise Axum's default 2 MiB JSON body limit (Axum 0.8.9 buffers `Json` bodies with `DEFAULT_LIMIT = 2_097_152`), so a raw JSON body over ~2 MiB is rejected with `413` at the API before any handler runs. Treat the effective HTTP JSON limit as ~2 MiB until the server adds a `DefaultBodyLimit` override; keep batch payloads compact.
-- **Extractor rejections** (missing fields, wrong types, bad JSON, wrong `Content-Type`, body over limit) are plain-text Axum responses (`400`/`415`/`422`/`413`), not the JSON error envelope with an `error` code. This is easy to miss: a missing required field on `PUT` is a `422` plain-text rejection, not `400 invalid_template_params`.
-- The `plans.toml` table includes `max_members`, `max_mail_channels`, `max_pdf_templates`, and `allow_custom_domain`, which are not all exposed in the `/api/v1/workspace` entitlements object (which exposes `allowEmailDelivery`, `maxPdfTemplates`, `maxBatchSize`, `rateLimitRpm`, `logRetentionDays`). Treat `plans.toml` as the source for plan limits and `get_workspace` for live entitlements/quota.
-- `architecture/apis/mail_channel.md` (and `architecture/models/mail_channel.md`) state Business channel limit = 10; `plans.toml` sets `max_mail_channels = 100` for Business and the code enforces the plan value. This skill uses **100**.
-- Docs/MCP descriptions mention a "Scale" plan (`max_batch_size` 1,000+); `plans.toml` contains only Free/Pro/Business.
-- `architecture/apis/email_template.md` §6 lists `email_template_has_no_active_version` as a delivery error; in delivery resolution an unlaunched/disabled template returns `email_template_disabled` first. `email_template_has_no_active_version` is reachable from the console enable endpoint (and as a defensive fallback).
-- The API doc lists `preview_rate_limit_exceeded` only for preview; console test-deliver `send` over-limit also returns `preview_rate_limit_exceeded` (the message text still says 30/hour).
-- The API doc lists `email_template_routing_required`, `email_template_has_no_active_version`, `cannot_delete_only_draft`, and `email_template_must_be_disabled` in the module error table; these are console/control-plane paths, not Open API endpoints.
-- `Idempotency-Key` length validation reuses the shared parser and returns `invalid_render_params` (not `invalid_template_params`) even on delivery endpoints.
-- Address validation uses the shared `validate_email_address`, which raises `invalid_mail_channel_params`; batch `to` addresses are instead collected as `invalid_email` fields in `422 schema_validation_failed`.
-- The API `GET /api/v1/email-templates/{id}` doc says merged-schema conflict returns `400 variable_schema_conflict`; current GET/list implementations swallow the compile error and return empty `variables`/`inputSchema`. Enforced paths: draft save, publish, test-deliver send, delivery.
-- `architecture/apis/email_template.md` states `GET /api/v1/jobs/:jobId` needs `email` scope; the implementation authenticates with `render` **or** `email` and then enforces the scope matching the job type.
-
-## Sources
-
-- Plans/quotas: `pdfpost-api/config/plans.toml`; `pdfpost-api/src/config.rs`; `pdfpost-api/src/billing.rs` (downgrade channel pausing); `pdfpost-api/src/quota_engine.rs`.
-- Limits/validation: `pdfpost-api/src/email_templates/{mod,schema_merger,sanitizer,templates,versions,data_plane}.rs`; `pdfpost-api/src/error.rs`; `pdfpost-api/src/pdf_templates/data_plane.rs`; `pdfpost-api/src/mail_channels.rs` (rate limit constants, channel/rule quotas, webhook); `pdfpost-api/src/mail_transport.rs` (error kinds/codes); `pdfpost-worker/src/{email_deliver,mq,metrics_rollup,config}.rs`; `pdfpost-pdf/src/{schema/mod.rs,service.rs,assets.rs}`.
-- Docs: `architecture/apis/email_template.md` (§1, §5, §6), `architecture/apis/open_api.md` (§1.2–1.3, §6, §8), `architecture/apis/mail_channel.md` (§1, §5), `architecture/designs/mail_delivery_pipeline.md`, `architecture/designs/mail_routing_and_security.md`.
-- Tests/types: `pdfpost-api/tests/{email_templates_and_deliver_tests,open_api_v1_integration_tests,mail_channels_integration_tests}.rs`, `pdfpost-worker/tests/worker_email_deliver_tests.rs`, `pdfpost-mcp/src/lib/mcp/tools/{email,deliver,jobs,shared}.ts`, `pdfpost-web/src/lib/email-templates/types.ts`.
+- **JSON body limit:** the documented batch cap is 32 MiB and the MCP transport allows 36 MiB, but the Open API currently enforces a default 2 MiB JSON body limit (`2,097,152` bytes), so raw JSON bodies over ~2 MiB are rejected with `413` before any handler runs. Keep batch payloads compact.
+- **Request-shape rejections** (missing fields, wrong types, bad JSON, wrong `Content-Type`, body over limit) are plain-text responses (`400`/`415`/`422`/`413`), not the JSON error envelope with an `error` code. For example, a missing required field on `PUT` is a `422` plain-text rejection, not `400 invalid_template_params`.
+- Plan entitlements such as `max_members`, `max_mail_channels`, `max_pdf_templates`, and `allow_custom_domain` are not all exposed in `/api/v1/workspace` (which exposes `allowEmailDelivery`, `maxPdfTemplates`, `maxBatchSize`, `rateLimitRpm`, `logRetentionDays`). Call `get_workspace` for live entitlements/quota.
+- Business plan allows **100** mail channels (Pro 3, Free 0).
+- Only `free`, `pro`, and `business` plans exist (ignore any legacy mention of a "Scale" plan).
+- On delivery, an unlaunched/disabled template returns `email_template_disabled` first; `email_template_has_no_active_version` is only reachable via the console enable endpoint (or as a defensive fallback).
+- Console test-deliver `send` over-limit also returns `preview_rate_limit_exceeded`.
+- `email_template_routing_required`, `email_template_has_no_active_version`, `cannot_delete_only_draft`, and `email_template_must_be_disabled` apply to console/control-plane actions, not Open API endpoints.
+- `Idempotency-Key` length validation returns `invalid_render_params` (not `invalid_template_params`) even on delivery endpoints.
+- Address validation raises `invalid_mail_channel_params`; batch `to` addresses are instead collected as `invalid_email` fields in `422 schema_validation_failed`.
+- `GET /api/v1/email-templates/{id}` and list endpoints return empty `variables`/`inputSchema` if schema compilation fails. `400 variable_schema_conflict` is enforced on draft save, publish, test-deliver send, and delivery.
+- `GET /api/v1/jobs/:jobId` authenticates with `render` **or** `email` and then enforces the scope matching the job type.

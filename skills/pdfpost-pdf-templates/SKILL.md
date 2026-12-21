@@ -197,7 +197,7 @@ Every property, default, enum, and rendering behavior: [references/template-json
   string of 1200 bytes fails even with `maxLength: 1024`); `label` ≤ 64; `description` ≤ 240; `enum` ≤ 100;
   `minItems`/`maxItems` ≤ 500; `itemMaxLength` ≤ 1024; ≤ 200 vars.
 - **Bindings (controlled Shopify Liquid, Tier 1 + Tier 2)**: any string containing `{{` or `{%` runs through
-  `pdfpost-pdf/src/bind/`. Supports `{{ expr | filter }}`, whitespace control (`{{- -}}`, `{%- -%}`), comments
+  the controlled Shopify Liquid engine. Supports `{{ expr | filter }}`, whitespace control (`{{- -}}`, `{%- -%}`), comments
   (`{% comment %}...{% endcomment %}`, `{% # ... %}`), Tier 1 `if`/`elsif`/`else`/`unless`/`case`/`when`, Tier 2
   `assign`, bounded `for`/`break`/`continue`/`forloop.*`, `empty`/`blank`, right-associative `and`/`or`, and
   **33 built-in filters** (`default`, `upcase`, `downcase`, `capitalize`, `strip`, `lstrip`, `rstrip`, `replace`,
@@ -244,7 +244,7 @@ Details: [references/liquid-bindings.md](references/liquid-bindings.md), [refere
 - Workspace templates are **scene only**: no `kind: "typst"`, no `type: "typst"` element, no dynamic `object` variables.
 - Save-time: assembled scene (`layout` + `variables` + `computed` + `schemaVersion` + `kind`) ≤ **2 MiB**;
   `sampleData` object ≤ **512 KiB**; `changelog` ≤ 500; `name` 1..=80; `description` ≤ 500. **Effective request-body
-  cap is ~2 MiB**: `pdfpost-api` does not raise Axum's default 2 MiB JSON body limit, so requests larger than
+  cap is ~2 MiB**: the Open API server currently enforces a default 2 MiB JSON body limit, so requests larger than
   2 MiB are rejected at the HTTP layer (413) even though 8/32 MiB are documented; keep the whole request body
   comfortably below 2 MiB (assembled scene + sampleData + envelope).
 - Structure: `pages` 1..=50; top-level elements ≤ 2,000 per page; total recursive elements ≤ 5,000; stack depth
@@ -305,8 +305,3 @@ Full limits, error codes, causes, and fixes: [references/validation-and-limits.m
 | You are fixing a validation error, checking a numeric limit, or need error codes with causes/fixes | [references/validation-and-limits.md](references/validation-and-limits.md) |
 | You need concrete curl/MCP sequences for every draft and render step, the endpoint map, and scope table | [references/workflows.md](references/workflows.md) |
 | You want a copy-ready starting point, or endpoint/scope/auth/batch/retry details | [examples/README.md](examples/README.md) (`minimal-invoice.json`, `invoice-with-items-table.json`, `certificate-fixed-layout.json`, `hybrid-invoice-table.json`) · [pdfpost-api](../pdfpost-api/SKILL.md) |
-Sources: `pdfpost-pdf/src/{schema,scene,bind}/**`, `pdfpost-pdf/src/{expr,assets,service,engine,error}.rs`,
-`pdfpost-pdf/src/typst/scene.typ`, `pdfpost-pdf/tests/engine_and_schema_tests.rs`, `pdfpost-api/src/pdf_templates/**`,
-`pdfpost-api/src/{templates,template_assets,error,lib}.rs`, `pdfpost-api/config/plans.toml`,
-`pdfpost-mcp/src/lib/mcp/tools/{pdf,render,shared}.ts`, `architecture/apis/{pdf_template,open_api}.md`,
-`architecture/designs/pdf_template_engine.md`.

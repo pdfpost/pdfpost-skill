@@ -18,9 +18,9 @@
 
 > **Unknown fields**: API request structs are serde structs without `deny_unknown_fields`, so a misspelled or unsupported field (for example `outputMode`, `filenameRule` on sync render, `savePath`) is generally **ignored**, not rejected. MCP tools use strict Zod schemas and reject unknown arguments. Always check field names against this document.
 
-> **Extractor rejections are plain text**: malformed JSON (`400`), wrong/missing `Content-Type` (`415`), missing required body fields or wrong JSON types (`422`), and body > ~2 MiB (`413`) are rejected by Axum's `Json` extractor before the handler. Their bodies are plain text (not the `{error, message, requestId}` envelope), and MCP wraps them as `http_<status>` tool errors. Every handler-level error documented below does use the JSON error envelope.
+> **JSON parser rejections are plain text**: malformed JSON (`400`), wrong/missing `Content-Type` (`415`), missing required body fields or wrong JSON types (`422`), and body > ~2 MiB (`413`) are rejected before the handler. Their bodies are plain text (not the `{error, message, requestId}` envelope), and MCP wraps them as `http_<status>` tool errors. Every handler-level error documented below does use the JSON error envelope.
 
-> **Request body size**: the documented batch payload limit is 32 MiB and the MCP transport allows 36 MiB, but the current API does **not** raise Axum's default **2 MiB** JSON body limit. Any request body above ~2 MiB is rejected with HTTP `413` before the handler runs (MCP surfaces `http_413`). Keep `data`/`recipients` payloads small and split large batches; the 32 MiB figure is not currently reachable through the API.
+> **Request body size**: the documented batch payload limit is 32 MiB and the MCP transport allows 36 MiB, but the Open API server currently enforces a default **2 MiB** JSON body limit. Any request body above ~2 MiB is rejected with HTTP `413` before the handler runs (MCP surfaces `http_413`). Keep `data`/`recipients` payloads small and split large batches; the 32 MiB figure is not currently reachable through the API.
 
 ## Master table — 26 endpoints
 
@@ -516,7 +516,7 @@ Body:
 | `filenameRule` | string? | no | Per-PDF filename rule, 1..=240 chars, valid bind expression (e.g. `CI-{{invoiceNo}}.pdf`); entry stem sanitized and capped at 76 chars; duplicates disambiguated |
 | `idempotencyKey` (header) | string? | no | `Idempotency-Key`, 24 h replay; replays the original `202` with `X-Idempotent-Replay: true` |
 
-Constraints: body documented ≤ **32 MiB**, but the **effective API limit is currently ~2 MiB** (Axum default JSON body limit; larger bodies → HTTP `413`, MCP `http_413`) — split large batches; up to **100 pages per item**; output is always one `.zip`; R2 must be configured (`503 asset_storage_not_configured`); each item is rendered/charged independently (successes billed, failures not). Inline `typst`/`scene` rejected.
+Constraints: body documented ≤ **32 MiB**, but the **effective API limit is currently ~2 MiB** (default JSON body limit; larger bodies → HTTP `413`, MCP `http_413`) — split large batches; up to **100 pages per item**; output is always one `.zip`; R2 must be configured (`503 asset_storage_not_configured`); each item is rendered/charged independently (successes billed, failures not). Inline `typst`/`scene` rejected.
 
 Response `202`:
 
@@ -791,23 +791,14 @@ Do not invent or call these on `/api/v1/*`. Ask a human to perform them in the c
 
 ## Current response-shape notes
 
-These reflect the `pdfpost-api/src` implementation:
-
-1. **Email attachment slot fields**: `pdfTemplateId`, `pdfVersionId`, `filenameRule`, `dataPath` (`schema_merger.rs::AttachmentSlotInput`).
+1. **Email attachment slot fields**: `pdfTemplateId`, `pdfVersionId`, `filenameRule`, `dataPath`.
 2. **Deliver 202 body**: `jobId`, `requestId`, `status`, `pollUrl`, `estimatedAttachments` (single) / `total` (batch).
 3. **`validate` response** includes `tempAssets` in addition to `valid`, `requestId`, `templateId`, `versionId`, `recordCount`, `remoteImages`, `unknownFields`, `billed`.
-4. **`maxPdfTemplates`**: `10` on Free, `null` on Pro/Business; the `100` in the `open_api.md` workspace example is illustrative.
-5. **`outputMode`**: open_api.md §9.1 says the old `outputMode` is rejected, but the current `SingleRenderRequest` has no `deny_unknown_fields`; treat `outputMode` as unsupported and use `output`. Unknown fields may be silently ignored.
+4. **`maxPdfTemplates`**: `10` on Free, `null` on Pro/Business.
+5. **`outputMode`**: unsupported — use `output`. Unknown fields on single render requests may be silently ignored.
 6. **`GET /jobs/{id}` delivery plan gate**: the handler enforces the job-type scope but does not re-check `allowEmailDelivery`; plan gating is enforced when the delivery is submitted.
-7. **`503 asset_storage_not_configured`** does not include `billed: false` in the current error constructor (though no quota is consumed); `artifact_write_failed` does include `billed: false`.
-8. **`isBilled` in template logs** is derived as `billedPdf > 0 || billedEmail > 0`; a successful sync render charges 1 PDF, so a real succeeded row has `billedPdf: 1, isBilled: true` even though the `open_api.md` §5.9 example shows `0/false`.
+7. **`503 asset_storage_not_configured`** does not include `billed: false` in the current error response (though no quota is consumed); `artifact_write_failed` does include `billed: false`.
+8. **`isBilled` in template logs** is derived as `billedPdf > 0 || billedEmail > 0`; a successful sync render charges 1 PDF, so a real succeeded row has `billedPdf: 1, isBilled: true`.
 9. **`fields[]` entries** in `422 schema_validation_failed` are `{path, code, error}`; `errors[]` entries in `422 template_schema_invalid` are `{path, code, message}`.
-10. **Batch body limit**: `open_api.md` / `pdf_template.md` say batch body ≤ 32 MiB, but `pdfpost-api` does not override Axum's default 2 MiB JSON body limit; requests above ~2 MiB are rejected with HTTP `413` at the extractor layer (no JSON error body; MCP surfaces `http_413`). Treat ~2 MiB as the effective body limit; this also applies to large `validate` arrays and `deliver*` payloads.
-11. **Extractor errors are plain text**: missing/wrong-type JSON fields (`422`), malformed JSON (`400`), wrong `Content-Type` (`415`), and oversized bodies (`413`) are produced by Axum before the handler and do not have the structured `error`/`requestId` JSON body or `X-Request-Id`/rate headers. Do not look for `error` codes in those responses.
-
-## Sources
-
-- `architecture/apis/open_api.md` (26 endpoints, scopes, plan gates, error table, §9 output modes) — primary contract; discrepancies above follow code.
-- `architecture/apis/pdf_template.md` §7 (data plane, drafts, preview, logs, errors) and `architecture/apis/email_template.md` §5–§6.
-- `pdfpost-api/src/lib.rs` — route table (26 methods); `src/pdf_templates/data_plane.rs`, `src/pdf_templates/versions.rs`, `src/pdf_templates/render_batch_tokens.rs`, `src/email_templates/data_plane.rs`, `src/email_templates/versions.rs`, `src/email_templates/templates.rs`, `src/email_templates/schema_merger.rs`, `src/pdf_render.rs`, `src/r2_storage.rs`, `src/error.rs`, `src/overview.rs`.
-- `pdfpost-api/src/pdf_templates/schema_codec.rs` — `layout`/`variables`/`computed` assembly semantics.
+10. **Batch body limit**: the API server currently enforces a default 2 MiB JSON body limit; requests above ~2 MiB are rejected with HTTP `413` before the handler (no JSON error body; MCP surfaces `http_413`). Treat ~2 MiB as the effective body limit; this also applies to large `validate` arrays and `deliver*` payloads.
+11. **JSON parser errors are plain text**: missing/wrong-type JSON fields (`422`), malformed JSON (`400`), wrong `Content-Type` (`415`), and oversized bodies (`413`) are rejected before the handler and do not have the structured `error`/`requestId` JSON body or `X-Request-Id`/rate headers. Do not look for `error` codes in those responses.

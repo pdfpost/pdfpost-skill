@@ -13,7 +13,7 @@ export PDFPOST_MCP_URL='https://mcp.pdfpost.app/api/mcp'       # default
 
 Scripts require `curl` (and optionally `python3` to pretty-extract `jobId`/`downloadUrl`/preview pages; they still work without it). They write response artifacts (`*-response.json`, `CI-2026-0812.pdf`, ...) into the **current directory**; run them in a scratch directory and do not commit responses containing presigned URLs. The `downloadUrl` values in artifact/ZIP responses are short-lived bearer credentials — do not log or share them.
 
-> **Request-size note:** the documented batch payload limit is 32 MiB and the MCP transport allows 36 MiB, but the current API keeps Axum's default **~2 MiB** JSON body limit. Bodies above ~2 MiB return HTTP `413` (MCP `http_413`). The examples here are small; for real batches split `data`/`recipients` so each request body stays well under ~2 MiB.
+> **Request-size note:** the documented batch payload limit is 32 MiB and the MCP transport allows 36 MiB, but the Open API server currently enforces a default **~2 MiB** JSON body limit. Bodies above ~2 MiB return HTTP `413` (MCP `http_413`). The examples here are small; for real batches split `data`/`recipients` so each request body stays well under ~2 MiB.
 
 > The render/deliver `data` in these examples matches the **official `commercial-invoice` library template's variables** (`invoiceNo`, `issueDate`, `currency`, `shipper.name`, `consignee.name`, `consignee.taxId`, `items[].desc/qty/unitPrice`). For any other template, read `inputSchema` via `get_pdf_template` / `GET /templates/{id}` first and adjust `data`. The draft PDF/email examples define their own variables so they are self-consistent.
 

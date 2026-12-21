@@ -101,17 +101,17 @@ Tools appear as `mcp__pdfpost__<tool>` in most harnesses. Prefer MCP for agent w
 | Pro | 100,000 | 100,000 | 100 | 45 | Yes | no cap | 30 days |
 | Business | 1,000,000 | 1,000,000 | 200 | 90 | Yes | no cap | 90 days |
 
-Cross-cutting limits (full tables with sources in [limits-and-plans.md](../pdfpost-api/references/limits-and-plans.md)):
+Cross-cutting limits (full tables in [limits-and-plans.md](../pdfpost-api/references/limits-and-plans.md)):
 
 - Template preview: 30 runs/hour/workspace. Version lists: ≤ 25 entries. Template logs: ≤ 100 rows, clipped to plan retention.
 - PDF render: ≤ 50 pages per synchronous render, ≤ 100 pages per batch item. Preview truncates at 30 pages.
-- Request body: the documented batch payload cap is 32 MiB and the MCP request-body cap is 36 MiB, **but the current `pdfpost-api` router does not override Axum's default 2 MiB JSON body limit**, so raw JSON bodies above ~2 MiB are rejected with `413` before the handler. Keep JSON request bodies under 2 MiB (split batches, trim `sampleData`, keep template drafts compact).
+- Request body: the documented batch payload cap is 32 MiB and the MCP request-body cap is 36 MiB, **but the API server currently enforces a default 2 MiB JSON body limit**, so raw JSON bodies above ~2 MiB are rejected with `413` before the handler. Keep JSON request bodies under 2 MiB (split batches, trim `sampleData`, keep template drafts compact).
 - Draft sizes: PDF `layout` + `variables` + `computed` ≤ 2 MiB; `sampleData` ≤ 512 KiB; email `bodyContent` ≤ 512 KiB; email `sampleData` ≤ 512 KiB. Names 1..=80 chars; descriptions ≤ 500; changelog ≤ 500; email subject ≤ 500.
 - Email: `cc` ≤ 10 (≤ 11 recipients per message), ≤ 10 attachment slots, rendered dynamic PDF attachments ≤ 18 MiB per message.
 - Idempotency replay window: 24 h. Artifacts: presigned URL 15 min, stored 24 h.
 - Workspace limits: ≤ 50 active API keys, ≤ 50 mail routing rules, ≤ 10 workspaces per user (≤ 1 owned Free workspace).
 - Free: no mail channels, no email scope; mail channels ≤ 3 on Pro, ≤ 100 on Business.
-- Source of truth for plans and quotas: `pdfpost-api/config/plans.toml`.
+- Available plans: `free`, `pro`, and `business`.
 
 ## Gotchas agents get wrong
 
@@ -124,7 +124,7 @@ Cross-cutting limits (full tables with sources in [limits-and-plans.md](../pdfpo
 - **`validate_render` scope** is `render` **or** `templates:read`; the template preview endpoint needs `templates:read`. Rendering requires `render`; delivery requires `email`.
 - **`preview` is SVG only** (`format: "svg"` or omitted); requesting `pdf` preview returns `400 invalid_template_params`.
 - **202 response shapes differ by endpoint**: `render_pdf_batch` returns `statusUrl` (plus `total`, `templateId`, `versionId`, `inputFormat`, `outputFormat`); `deliver_email` returns `pollUrl` + `estimatedAttachments` (no `total`/`statusUrl`); `deliver_email_batch` returns `pollUrl` + `total`. Always take `jobId` and call `get_job`.
-- **Extractor errors are plain text**: missing required JSON fields, wrong types, bad JSON, wrong `Content-Type`, or an oversized body produce Axum's plain-text `400`/`413`/`415`/`422` responses without the structured `error`/`hint` JSON envelope. Check the HTTP status and message text in that case.
+- **JSON parser errors are plain text**: missing required JSON fields, wrong types, bad JSON, wrong `Content-Type`, or an oversized body produce plain-text `400`/`413`/`415`/`422` responses without the structured `error`/`hint` JSON envelope. Check the HTTP status and message text in that case.
 - **Template image assets cannot be uploaded through the Open API or MCP.** Workspace image upload/confirm endpoints are control-plane (console) only; reference existing `asset:<sha256>` or `builtin:...` assets (static inline `data:` is capped at 4 KiB in `sceneJson`). Dynamic per-render images go through `render/batch-token` → `tmp:...` reference plus `batchToken`.
 - **Email variables are not PDF variables.** Email-owned variables allow only `string | number | boolean | date | enum`; PDF templates allow `string | number | boolean | image | color | array`. Do not declare `image` or `array` email variables.
 

@@ -210,7 +210,7 @@ Saves a `draft` version. Only `draft` versions are writable (`409 template_versi
 
 | Field | Required on `PUT`? | When omitted |
 | --- | --- | --- |
-| `subject` | Yes | Request rejected before the handler runs (Axum JSON data error, HTTP 422 plain text) |
+| `subject` | Yes | Request rejected before the handler runs (HTTP 422 plain text) |
 | `bodyFormat` | Yes | Request rejected (422 plain text) |
 | `bodyContent` | Yes | Request rejected (422 plain text) |
 | `variables` | Yes | Request rejected (422 plain text); send `{}` to clear |
@@ -349,7 +349,7 @@ Semantics:
 - **Version resolution**: `resolvedPdfVersionId = COALESCE(pdfVersionId, pdf.activeVersionId)`. A `pdfVersionId` pin is validated at save/publish/deliver; an unpinned slot follows the PDF's active version and its schema can change when the PDF template publishes a new version.
 - **`filenameRule` rendering**: interpolated against **root `data`** (not the attachment's `dataPath` slice) at preview/test-send/delivery. Then sanitized: control characters, `/`, `\`, `<`, `>`, `:`, `"`, `|`, `?`, `*` are replaced with `-`; all `..` sequences become `-`; whitespace is collapsed; leading/trailing `.` `-` spaces are trimmed; a `.pdf` suffix is guaranteed; the stem is capped so the result is ≤ 180 characters including `.pdf`. If the stem is empty, the PDF template's name is used as the fallback; if that is also empty, the file is named `document.pdf`. Missing variables render empty before sanitization.
 - **`dataPath` rendering**: when rendering the attachment PDF, the worker passes `data[dataPath]` (the nested object) as the PDF's input data. When `dataPath` is null, the root `data` object is passed. If the path is missing, an empty object `{}` is passed (required PDF variables are already caught earlier by merged-schema validation, because a required PDF variable makes its namespace path required).
-- **Unknown fields**: `serde` ignores unknown fields in a slot object, but the required `filenameRule` must still be present. Do not use `templateId`, `versionId`, or `filename` — those names do not populate the slot. If `filenameRule` is absent, the JSON extractor rejects the body before handler validation: HTTP `422` with a plain-text Axum rejection (not the JSON error envelope).
+- **Unknown fields**: unknown fields in a slot object are ignored, but the required `filenameRule` must still be present. Do not use `templateId`, `versionId`, or `filename` — those names do not populate the slot. If `filenameRule` is absent, the JSON parser rejects the body before handler validation: HTTP `422` plain text (not the JSON error envelope).
 - **Attachment paths in data**: with `dataPath: "invoice"`, a PDF variable `consignee.name` becomes merged path `invoice.consignee.name` (i.e. `data.invoice.consignee.name`). `filenameRule: "Invoice-{{invoiceNo}}.pdf"` still reads `data.invoiceNo`.
 - **PDF source constraints**: attachment rendering disables Typst (`allow_typst: false`, workspace templates are scene-only), renders at most 100 pages per attachment for async delivery (50 pages for console test-send), and runs with `DataImagePolicy::TempOnly`. Dynamic image values in delivery `data` are therefore not usable: `asset:`/`builtin:`/`data:`/`https://` values are rejected (`temp_asset_protocol_forbidden`), and `tmp:` references have no batch-token/temp-asset resolution on the email path (`asset_not_found`). Keep images in the PDF template as static `asset:`/`builtin:` elements or variable defaults.
 - **Reference protection**: slots of a template's `draft` and `active` versions are indexed in `email_template_pdf_refs`. A PDF template referenced there cannot be disabled/deleted in the console (`409 pdf_template_in_use`). A template soft-delete or publish clears the appropriate refs.
@@ -503,16 +503,10 @@ Email variables (`customerName` with `minLength` 2 / `maxLength` 120, `invoiceNo
 - [ ] Merged `inputSchema` compiles (fetch template detail after save) and `sampleData` validates against it.
 - [ ] On `PUT`, you sent `subject`, `bodyFormat`, `bodyContent`, `variables`, and explicitly included the existing `attachments`, `sampleData`, and `changelog` you want to keep.
 
-## Doc-vs-code notes
+## Behavior notes
 
-- `architecture/apis/email_template.md` §5.2 shows delivery attachment overrides as `{ "templateId", "versionId", "filename", "dataPath" }`. The actual field names (for both template slots and delivery overrides) are `pdfTemplateId`, `pdfVersionId`, `filenameRule`, `dataPath` (`schema_merger.rs::AttachmentSlotInput`, MCP `attachmentSlotSchema`).
-- The API doc says `subject` and `filenameRule` reject "control characters"; save-time validation rejects only `\r`, `\n`, `\0` (other control characters are stripped at render time by `sanitize_header_line`, or replaced by `-` in filenames).
-- The API doc says merged-schema conflicts on `GET /api/v1/email-templates/{id}` return `400 variable_schema_conflict`. Actual GET detail/list code falls back to `variables: []` and `inputSchema: {}` when compilation fails; conflicts are enforced (as `400 variable_schema_conflict`) on draft save, publish, `test-deliver` send, and delivery.
-- `architecture/designs/mail_delivery_pipeline.md` describes filename sanitization as `<= 180` characters; the input `filenameRule` limit is 240 and the rendered/sanitized filename is capped at 180 including `.pdf`.
-- `architecture/apis/open_api.md` §6.1 lists list items without `attachments`/`variables`, but the implementation returns both; and the v1 list field is `activeVersionNum`, while the v1 detail uses `activeVersionNumber`.
-
-## Sources
-
-- Docs: `architecture/apis/email_template.md` (§1, §3, §4, §5.5), `architecture/apis/open_api.md` (§1.2–1.3, §6), `architecture/models/email_template.md` (DDL constraints), `architecture/designs/mail_delivery_pipeline.md` (§2), `architecture/designs/mail_routing_and_security.md`.
-- Code: `pdfpost-api/src/email_templates/mod.rs` (limits, validators), `schema_merger.rs` (`EmailVarSpec`, slots, `dataPath`, merge/conflict, JSON Schema, validation), `sanitizer.rs` (interpolation, HTML/Markdown, header/filename sanitization), `templates.rs` (create, routing binding, attachment resolution, detail), `versions.rs` (versions, save, publish, test-deliver, logs), `data_plane.rs` (create/list/detail v1, deliver), `pdfpost-api/src/mail_transport.rs` (MIME assembly), `pdfpost-pdf/src/{assets,service.rs,schema/runtime.rs}` (image policy, page limits), `pdfpost-api/src/pdf_templates/asset_resolver.rs`.
-- Tests/types: `pdfpost-api/tests/email_templates_and_deliver_tests.rs`, `pdfpost-api/tests/open_api_v1_integration_tests.rs`, `pdfpost-web/src/lib/email-templates/types.ts`, `pdfpost-mcp/src/lib/mcp/tools/shared.ts`.
+- Field names for both template slots and delivery overrides are `pdfTemplateId`, `pdfVersionId`, `filenameRule`, and `dataPath`.
+- Save-time validation on `subject` and `filenameRule` rejects `\r`, `\n`, and `\0` (other control characters are stripped in header lines or replaced by `-` in filenames at render time).
+- `GET /api/v1/email-templates/{id}` and list endpoints fall back to `variables: []` and `inputSchema: {}` if schema compilation fails; conflicts are enforced as `400 variable_schema_conflict` on draft save, publish, `test-deliver` send, and delivery.
+- The input `filenameRule` limit is 240 characters, and the rendered/sanitized filename is capped at 180 characters including `.pdf`.
+- List items return both `attachments` and `variables`; the v1 list field is `activeVersionNum`, while the v1 detail uses `activeVersionNumber`.

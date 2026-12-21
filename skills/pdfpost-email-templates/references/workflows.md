@@ -307,9 +307,3 @@ Give the human these exact items so they can act without guessing:
 - The `sampleData` / test data to use for preview and test-send, and whether the test should be `preview` or `send`.
 - Request: bind the channel/rule (if needed) → preview → publish (first publish auto-enables) → confirm `enabled: true` + `activeVersionId`.
 - Reminder for Go-live: verify the route resolves to a BYO channel and the target key has the `email` scope.
-
-## Sources
-
-- Docs: `architecture/apis/email_template.md` (§4–§5), `architecture/apis/open_api.md` (§6–§7), `architecture/designs/mail_delivery_pipeline.md`, `architecture/designs/mail_routing_and_security.md`.
-- Code: `pdfpost-api/src/email_templates/{templates,versions,data_plane,schema_merger}.rs`, `pdfpost-api/src/mail_channels.rs`, `pdfpost-api/src/error.rs`, `pdfpost-worker/src/{email_deliver,mq}.rs`.
-- MCP: `pdfpost-mcp/src/lib/mcp/tools/{email,deliver,jobs,shared}.ts`; tests: `pdfpost-api/tests/{open_api_v1_integration_tests,email_templates_and_deliver_tests}.rs`, `pdfpost-worker/tests/worker_email_deliver_tests.rs`.

@@ -379,12 +379,4 @@ Scope is enforced by `jobType`: `batch_render` needs `render`; `single_deliver`/
 | Timeout | Client-defined | 60 s default upstream timeout (`PDFPOST_MCP_UPSTREAM_TIMEOUT_MS`, 5 s–600 s) |
 | Error surface | JSON body + HTTP status | `isError: true` + structured content + hint (except HTTP-layer 401/403/405/500) |
 
-## Sources
-
-- `pdfpost-mcp/src/lib/mcp/tools/{workspace,pdf,email,render,deliver,jobs,shared,index}.ts` — tool names, descriptions, strict Zod schemas, defaults, annotations, upstream routing.
-- `pdfpost-mcp/src/lib/mcp/tools/render-result.ts` — stream/artifact result construction and filename sanitization.
-- `pdfpost-mcp/src/lib/mcp/result.ts` — `jsonResult`, `apiErrorResult`, `transportErrorResult`, `toolErrorResult`, hint table.
-- `pdfpost-mcp/src/lib/mcp/api-client.ts` — upstream headers, timeout, error/meta parsing, no retry.
-- `pdfpost-mcp/src/lib/mcp/instructions.ts`, `server.ts`, `src/lib/version.ts` — server info/version/instructions.
-- `pdfpost-mcp/tests/tools.test.ts` — `EXPECTED_TOOLS` (26), route/query/body/idempotency assertions, strict-schema and 240-char tests; `scripts/e2e-http.mjs` — stream/artifact and transport behavior.
-- `pdfpost-api/src/**` — authoritative upstream request/response behavior (delivery 202 bodies, update semantics, validation limits).
+> The 26 tools map 1:1 to the 26 Open API endpoints.

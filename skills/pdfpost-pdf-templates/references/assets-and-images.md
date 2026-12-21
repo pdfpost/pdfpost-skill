@@ -7,7 +7,7 @@ need the exact size/pixel/SVG safety limits.
 
 ## 1. Reference schemes
 
-Parsed by `parse_asset_ref` (`pdfpost-pdf/src/assets.rs`) after `trim()`:
+Parsed after `trim()`:
 
 | Scheme | Accepted format | Where the bytes come from |
 | --- | --- | --- |
@@ -96,7 +96,7 @@ Additional behavior:
 
 ## 4. Builtin catalog (`builtin:<slug>/<rel>`)
 
-Only these paths resolve (`pdfpost-api/src/library_seed.rs::resolve_builtin_asset`); any other
+Only these paths resolve; any other
 `builtin:` path is **not validated at save time** and fails at render with `400
 asset_invalid_format` (malformed ref) or `400 asset_not_found` (unknown slug/rel):
 
@@ -242,20 +242,3 @@ Template design for dynamic images:
 | `400 render_batch_token_invalid` / `temp_asset_not_found` / `temp_asset_invalid_webp` | Token expired/wrong channel/workspace; object missing; not a static WebP / wrong RIFF length / animated / > 40 MP | Request a fresh token; upload exact bytes with exact headers within 120 s; re-encode as static WebP |
 | `400 asset_in_use` on delete | Some non-deleted template still references the hash | Update/remove referencing templates first |
 
-## 9. Sources
-
-- `pdfpost-pdf/src/assets.rs` (schemes, sniffing, dimension parsing, SVG validation, remote fetcher,
-  `DataImagePolicy`, limits)
-- `pdfpost-pdf/src/scene/assets.rs` (`resolve_src`, dedupe, media collection)
-- `pdfpost-pdf/src/schema/runtime.rs` (image policy at Layer 2, default image validation)
-- `pdfpost-pdf/src/schema/static_check.rs` (`check_static_scene_src`, 4 KiB inline cap, asset hashes)
-- `pdfpost-pdf/src/service.rs` (`fetch_all_assets`, policy enforcement, 20-URL limit)
-- `pdfpost-api/src/template_assets.rs` (console upload/confirm/preview/delete)
-- `pdfpost-api/src/pdf_templates/asset_resolver.rs`, `pdfpost-api/src/library_seed.rs` (builtin catalog)
-- `pdfpost-api/src/pdf_templates/render_batch_tokens.rs`, `pdfpost-api/src/r2_storage.rs` (temp WebP/batch token)
-- `pdfpost-api/src/pdf_templates/{data_plane,public_plane,versions}.rs` (which policy each endpoint uses)
-- `pdfpost-api/src/config.rs` (`PDF_ASSET_ALLOWED_HOSTS`, `PDF_ASSET_MAX_BYTES`)
-- `architecture/designs/pdf_template_engine.md` §7
-- `architecture/apis/pdf_template.md` §6, §7.4; `architecture/designs/pdf_render_jobs.md`
-- Verified against the real engine: static/default/runtime scheme handling, pruning, missing asset and
-  malformed builtin render failures, small inline data URL render.

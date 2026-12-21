@@ -6,27 +6,27 @@
 
 - Call `get_workspace` / `GET /api/v1/workspace` first. It returns the workspace's `planCode`, `quota {pdfLimit, pdfUsed, pdfReserved, pdfRemaining, emailLimit, emailUsed, emailReserved, emailRemaining, periodStart, periodEnd}` (or `null` before the period row exists), `entitlements {allowEmailDelivery, maxPdfTemplates, maxBatchSize, rateLimitRpm, logRetentionDays}`, and the calling key's `scopes`.
 - Every `/api/v1/*` response carries `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` (seconds until window reset) and `X-Request-Id`; `Cache-Control: no-store, private`.
-- Plan defaults below come from `pdfpost-api/config/plans.toml` (single source of truth) and the enforcement points in `pdfpost-api/src/**`.
+- Plan defaults below apply across both Open API and MCP.
 - Current plan codes are only **`free`, `pro`, and `business`** (`default_plan = "free"`).
 
-## Plan entitlements (`plans.toml`)
+## Plan entitlements
 
-| Entitlement (`plans.toml` key) | Free | Pro | Business | Where it applies / notes |
+| Entitlement | Free | Pro | Business | Where it applies / notes |
 | --- | ---: | ---: | ---: | --- |
 | `pdf_monthly_limit` (handshake `quota.pdfLimit`) | 1,000 | 100,000 | 1,000,000 | Monthly PDF quota per workspace. Charged 1 per rendered PDF (incl. each rendered email attachment). |
 | `email_monthly_limit` (handshake `quota.emailLimit`) | 0 | 100,000 | 1,000,000 | Monthly email quota. Charged 1 per successfully sent message. |
-| `max_pdf_templates` (handshake `entitlements.maxPdfTemplates`) | 10 | unlimited (`null`) | unlimited (`null`) | Enforced when creating a PDF template in the workspace; over limit → `403 template_quota_exceeded` with `maxPdfTemplates` + `upgradeUrl`. Pro/Business omit the key, so the handshake returns `null` (and MCP `get_workspace` shows `maxPdfTemplates: null`). The `100` shown in `open_api.md`'s example response is illustrative, not the Pro value. |
+| `max_pdf_templates` (handshake `entitlements.maxPdfTemplates`) | 10 | unlimited (`null`) | unlimited (`null`) | Enforced when creating a PDF template in the workspace; over limit → `403 template_quota_exceeded` with `maxPdfTemplates` + `upgradeUrl`. Pro/Business omit the key, so the handshake returns `null` (and MCP `get_workspace` shows `maxPdfTemplates: null`). |
 | `max_batch_size` (handshake `entitlements.maxBatchSize`) | 10 | 100 | 200 | Max items for `POST /render/batch`, max recipients for `POST /deliver/batch`, and max records in a `POST /validate` array. Over limit → `400 batch_limit_exceeded` with `maxBatchSize`. |
 | `rate_limit_rpm` (handshake `entitlements.rateLimitRpm`) | 20 | 45 | 90 | Per-workspace API requests per 60-second sliding window (all data-plane endpoints). Over limit → `429 rate_limit_exceeded`. |
-| `log_retention_days` (handshake `entitlements.logRetentionDays`) | 7 | 30 | 90 | Template logs are clipped to this window in SQL (`retentionDays` in responses). |
+| `log_retention_days` (handshake `entitlements.logRetentionDays`) | 7 | 30 | 90 | Template logs are clipped to this window (`retentionDays` in responses). |
 | `allow_email_delivery` (handshake `entitlements.allowEmailDelivery`) | false | true | true | Gates all email template endpoints and `POST /deliver*`; Free → `403 plan_email_not_supported`. Free also cannot create a key with the `email` scope. |
-| `allow_custom_domain` | false | true | true | Mail-channel capability; exposed in the billing plan DTO, not in `/api/v1/workspace` entitlements. |
-| `max_members` | 10 | 100 | 1,000 | **Present in `plans.toml` only.** It is not in the API `PlanEntitlements` struct, not returned by `/api/v1/workspace`, and the billing plan DTO reports `unlimitedMembers: true`. Do not rely on it for API decisions; treat it as plan-table reference (console-side). |
+| `allow_custom_domain` | false | true | true | Mail-channel capability; exposed in the billing plan response, not in `/api/v1/workspace` entitlements. |
+| `max_members` | 10 | 100 | 1,000 | **Console reference only.** Not returned by `/api/v1/workspace`, and billing reports `unlimitedMembers: true`. Do not rely on it for API decisions. |
 | `max_mail_channels` | 0 | 3 | 100 | Mail channel quota; enforced when creating channels in the console/control plane. Not in `/api/v1/workspace` entitlements; Free has no channels. |
 | Display name (`display.name_en`) | Free · Developer | Pro · Standard | Business · Team | — |
 | Price (`pricing.*.amount_cents`, USD) | $0 | $29/mo, $288/yr | $79/mo, $792/yr | Billing/console; irrelevant to API calls except `planCode` checks. |
 
-Account and workspace limits (`plans.toml`):
+Account and workspace limits:
 
 | Limit | Value | Notes |
 | --- | ---: | --- |
@@ -53,7 +53,7 @@ Quota is reserved per request (`quota_reservations` with a TTL) and settled/rele
 
 | Item | Limit | Notes |
 | --- | --- | --- |
-| API/MCP JSON request body (all endpoints) | Documented batch limit 32 MiB; **effective ~2 MiB** | `pdfpost-api` keeps Axum's default 2 MiB JSON body limit, so any Open API/MCP request above ~2 MiB returns HTTP `413` (MCP `http_413`) before the handler. This applies to draft create/update, large `validate` arrays, render batches, and deliver payloads. In practice a PDF draft whose assembled scene JSON approaches the 2 MiB static cap cannot fit in the request envelope; keep drafts comfortably below ~2 MiB total. |
+| API/MCP JSON request body (all endpoints) | Documented batch limit 32 MiB; **effective ~2 MiB** | The Open API server enforces a default 2 MiB JSON body limit, so any Open API/MCP request above ~2 MiB returns HTTP `413` (MCP `http_413`) before the handler. This applies to draft create/update, large `validate` arrays, render batches, and deliver payloads. In practice a PDF draft whose assembled scene JSON approaches the 2 MiB static cap cannot fit in the request envelope; keep drafts comfortably below ~2 MiB total. |
 | PDF template list default / max `limit` | 50 / 100 | `GET /api/v1/templates`; `limit` clamped to `1..=100`. Cursor is an opaque keyset cursor over `templateId` ascending; invalid cursor → `400 invalid_template_params`. |
 | Email template list default / max `limit` | 20 / 100 | `GET /api/v1/email-templates`; cursor over `id` ascending. |
 | `status` filter values | `all \| enabled \| disabled \| unlaunched \| has_draft` | Default `enabled` for both template lists. Invalid → `400 invalid_template_params`. |
@@ -62,7 +62,7 @@ Quota is reserved per request (`quota_reservations` with a TTL) and settled/rele
 | Description | ≤ 500 chars | PDF and email (default `""`). |
 | `changelog` | ≤ 500 chars | PDF and email. Omitted defaults: PDF create custom layout `通过 API 创建 PDF 草稿模板`, blank layout `新建空白 PDF 草稿模板`; PDF draft create `基于 v{n} 创建草稿` (or `创建草稿`); email create `初始草稿`; email version create `基于 v{n} 创建草稿` / `创建草稿`. |
 | Draft `sampleData` | JSON object, ≤ 512 KiB | Must be an object; invalid → `400 invalid_template_params`. |
-| PDF draft `layout` + `variables` + `computed` (assembled scene JSON) | ≤ 2 MiB serialized | `MAX_SCENE_JSON_BYTES` in `pdfpost-pdf/src/schema/mod.rs`; save fails if exceeded (`422 template_schema_invalid` / `400`). `layout` is `{unit, page, fonts, pages}`; `variables`/`computed` are sibling fields. |
+| PDF draft `layout` + `variables` + `computed` (assembled scene JSON) | ≤ 2 MiB serialized | Enforced statically (`MAX_SCENE_JSON_BYTES`); save fails if exceeded (`422 template_schema_invalid` / `400`). `layout` is `{unit, page, fonts, pages}`; `variables`/`computed` are sibling fields. |
 | PDF template pages | `1..=50` pages | `MAX_TEMPLATE_PAGES`: the static `pages` array of a template must contain 1..=50 pages. Rendered output is separately capped at 50 pages (sync) / 100 pages (batch item) — flow layouts can paginate beyond the static page count. |
 | Template variables | ≤ 200 (`MAX_VARIABLES`) | Per-array `itemFields` ≤ 60, `minItems`/`maxItems` ≤ 500, enum choices ≤ 100. `maxLength` / `itemMaxLength` must be `1..=1024`; at render time **any string > 1024 UTF-8 bytes is rejected regardless of `maxLength`** (`MAX_STRING_LENGTH_CAP = 1024`; e.g. a 400-char CJK string is 1200 bytes and fails). |
 | Computed formulas | ≤ 100 total; ≤ 512 chars each; AST depth ≤ 16; ≤ 256 nodes | See [pdfpost-pdf-templates](../../pdfpost-pdf-templates/SKILL.md). |
@@ -90,7 +90,7 @@ Quota is reserved per request (`quota_reservations` with a TTL) and settled/rele
 | Sync render `filename` | Output name sanitized and capped at 120 chars (incl. `.pdf`) | `MAX_DOWNLOAD_FILENAME_CHARS`; MCP accepts `filename` up to 160 chars. Path separators/unsafe chars are replaced. |
 | Batch `data` | Non-empty array of objects, `1..=max_batch_size` | Empty/non-object → `400 invalid_render_params`; over → `400 batch_limit_exceeded`. |
 | Batch pages per item | ≤ 100 pages | `DEFAULT_MAX_OUTPUT_PAGES_ASYNC`. |
-| Batch request body | Documented ≤ 32 MiB; **effective ~2 MiB today** | The worker rejects stored payloads > 32 MiB and MCP accepts request bodies up to 36 MiB by default (`PDFPOST_MCP_MAX_BODY_BYTES`). However, `pdfpost-api` does not raise Axum's default **2 MiB** JSON body limit, so any Open API/MCP request whose JSON body exceeds ~2 MiB is rejected with HTTP `413` (MCP tool error `http_413`) before the handler runs. Keep batch `data`/`recipients` payloads under ~2 MiB and split into multiple batches. |
+| Batch request body | Documented ≤ 32 MiB; **effective ~2 MiB today** | The worker rejects stored payloads > 32 MiB and MCP accepts request bodies up to 36 MiB by default (`PDFPOST_MCP_MAX_BODY_BYTES`). However, the Open API enforces a default **2 MiB** JSON body limit, so any Open API/MCP request whose JSON body exceeds ~2 MiB is rejected with HTTP `413` (MCP tool error `http_413`) before the handler runs. Keep batch `data`/`recipients` payloads under ~2 MiB and split into multiple batches. |
 | Batch `filename` | ZIP name, sanitized to ≤ 120 chars (incl. `.zip`) | MCP accepts up to 200 chars. |
 | `filenameRule` | 1..=240 chars | Validated before enqueueing. On `POST /render/batch`, uses controlled Shopify Liquid (e.g. `CI-{{ invoiceNo \| strip \| upcase }}.pdf`); per-entry filename stem is sanitized and capped at 76 chars and duplicate names are disambiguated. On email attachment slots, uses simple `{{var}}` / `{{nested.path}}` interpolation (no Liquid tags/filters). |
 | Batch output | One `.zip` archive, async `202` | Success items are billed; failed items are not. |
@@ -134,7 +134,7 @@ MCP-side Zod schemas are stricter than the raw API in a few places and reject un
 
 | Field / setting | Limit |
 | --- | --- |
-| MCP request body | Default **36 MiB** (`PDFPOST_MCP_MAX_BODY_BYTES=37748736`; configurable `1024`..`64 MiB`). This is only the MCP transport cap: the upstream API's effective JSON body limit is Axum's **2 MiB** default, so payloads over ~2 MiB still fail with `413`/`http_413`. |
+| MCP request body | Default **36 MiB** (`PDFPOST_MCP_MAX_BODY_BYTES=37748736`; configurable `1024`..`64 MiB`). This is only the MCP transport cap: the upstream API's effective JSON body limit is **2 MiB**, so payloads over ~2 MiB still fail with `413`/`http_413`. |
 | Upstream timeout | Default **60,000 ms** (`PDFPOST_MCP_UPSTREAM_TIMEOUT_MS`; configurable `5000`..`600000`). Covers connect + response-body read. Route `maxDuration = 600`. |
 | CORS | Default deny any `Origin` (`403 forbidden_origin`); `PDFPOST_MCP_CORS_ORIGINS` = comma-separated origins or `*`. |
 | IDs (`templateId`, `versionId`, `jobId`, `emailTemplateId`, etc.) | 1..=128 chars |
@@ -177,24 +177,10 @@ Not part of the 26 `/api/v1/*` endpoints and not authenticated by API keys: `/ap
 
 ## Common wrong assumptions
 
-- Free plan allows **10** PDF templates (`plans.toml`, enforced in `workspace_templates.rs`); Pro/Business are unlimited.
+- Free plan allows **10** PDF templates; Pro/Business are unlimited.
 - Business plan allows **100** mail channels (Pro 3, Free 0).
-- **"Scale plan exists."** Not in `plans.toml`; only `free`, `pro`, `business`.
-- **"Pro workspace handshake returns `maxPdfTemplates: 100`."** No — it returns `null` (unlimited); the `100` in the Open API doc example is illustrative.
-- **"`max_members` is enforced by the API."** It is in `plans.toml` but not in the API entitlement struct or `/workspace`; don't build API logic around it.
-- **"MCP body limit = API batch limit = 32 MiB."** MCP request body defaults to 36 MiB and the documented batch payload limit is 32 MiB, but the current API keeps Axum's **2 MiB** default JSON body limit; payloads above ~2 MiB return `413` (MCP `http_413`). Treat ~2 MiB as the effective request-body ceiling and split large batches.
-- Email attachment slot fields are `pdfTemplateId`, `pdfVersionId`, `filenameRule`, `dataPath` (`schema_merger.rs` and MCP `attachmentSlotSchema`).
-
-## Sources
-
-- `pdfpost-api/config/plans.toml` — plans, quotas, RPM, retention, channels, batch size, account/workspace limits.
-- `pdfpost-api/src/config.rs` — `PlanEntitlements` (`max_pdf_templates` is `Option<i32>`), `WorkspaceLimits`, `AccountLimits`.
-- `pdfpost-api/src/pdf_templates/workspace_templates.rs` — `max_pdf_templates` enforcement; `src/error.rs` — `template_quota_exceeded`, `batch_limit_exceeded`, `quota_exceeded`, `page_limit_exceeded`, etc.
-- `pdfpost-api/src/overview.rs` — `/api/v1/workspace` and `/api/v1/overview` responses.
-- `pdfpost-api/src/pdf_templates/data_plane.rs`, `src/pdf_templates/versions.rs`, `src/pdf_templates/render_batch_tokens.rs` — template list limits, version cap 25, logs cap 100, render/batch, filename caps, preview.
-- `pdfpost-api/src/email_templates/{mod,data_plane,versions,schema_merger,templates}.rs` — email limits, slots, cc, attachments, delivery, logs.
-- `pdfpost-api/src/pdf_render.rs` — `MAX_FILENAME_RULE_CHARS=240`, `MAX_DOWNLOAD_FILENAME_CHARS=120`, `IDEMPOTENCY_TTL_HOURS=24`, `ARTIFACT_DOWNLOAD_PRESIGN_SECS=900`, `SYNC_ARTIFACT_TTL_SECS=86400`, `MAX_SYNC_IDEM_PDF_BYTES=50 MiB`, `page_limit_exceeded`.
-- `pdfpost-api/src/quota_engine.rs` — reserve/settle/release and `metric` selection.
-- `pdfpost-pdf/src/service.rs` — `DEFAULT_MAX_OUTPUT_PAGES_SYNC=50`, `DEFAULT_MAX_OUTPUT_PAGES_ASYNC=100`, `DEFAULT_MAX_PREVIEW_PAGES=30`; `src/schema/mod.rs` — scene/template limits.
-- `pdfpost-mcp/src/lib/mcp/tools/{shared,pdf,email,render,deliver,jobs}.ts`, `src/lib/config.ts` — MCP input limits and env defaults.
-- `architecture/apis/open_api.md` §1.3, §2, §5–§9; `architecture/apis/pdf_template.md` §7, §9; `architecture/apis/email_template.md` §5–§6; `architecture/designs/pdf_render_jobs.md` §1.1–§2.5.
+- **"Scale plan exists."** Only `free`, `pro`, and `business` exist.
+- **"Pro workspace handshake returns `maxPdfTemplates: 100`."** No — it returns `null` (unlimited).
+- **"`max_members` is enforced by the API."** It is not in the `/workspace` entitlements payload; don't build API logic around it.
+- **"MCP body limit = API batch limit = 32 MiB."** MCP request body defaults to 36 MiB and the documented batch payload limit is 32 MiB, but the current API enforces a **2 MiB** default JSON body limit; payloads above ~2 MiB return `413` (MCP `http_413`). Treat ~2 MiB as the effective request-body ceiling and split large batches.
+- Email attachment slot fields are `pdfTemplateId`, `pdfVersionId`, `filenameRule`, and `dataPath`.

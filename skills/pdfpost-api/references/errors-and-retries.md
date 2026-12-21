@@ -25,14 +25,14 @@ Non-2xx responses are JSON:
 
 ### Extractor-level rejections (plain text, no error JSON)
 
-Before a handler runs, Axum's `Json` extractor can reject the request. These responses are **plain text**, not the `{error, message, requestId}` envelope, and have no `X-Request-Id`/rate headers (the handler's auth and error wrapper never run):
+Before a handler runs, the JSON request parser can reject the request. These responses are **plain text**, not the `{error, message, requestId}` envelope, and have no `X-Request-Id`/rate headers (the handler's auth and error wrapper never run):
 
 | Condition | HTTP | Typical body |
 | --- | ---: | --- |
 | Malformed JSON syntax | `400` | `Failed to deserialize the JSON body into the target type: ...` |
 | Missing required body field / wrong JSON type | `422` | e.g. `Failed to deserialize the JSON body into the target type: missing field` + the field name |
 | Wrong or missing `Content-Type` (not `application/json`) | `415` | `Expected request with Content-Type: application/json` |
-| Request body larger than Axum's default ~2 MiB limit | `413` | `Failed to buffer the request body: length limit exceeded` |
+| Request body larger than the default ~2 MiB limit | `413` | `Failed to buffer the request body: length limit exceeded` |
 
 - MCP surface: the upstream non-JSON body is wrapped as a tool error `{error: "http_<status>", message: "<upstream text>", httpStatus: <status>}` (no `hint`; e.g. `http_422`). Many input mistakes are caught earlier by MCP's strict Zod schemas, but raw HTTP callers (and a few upstream-only constraints) see these plain-text responses.
 - This is distinct from handler errors: `400 invalid_template_params`, `400 invalid_render_params`, `422 schema_validation_failed`, etc. have the JSON envelope with `error`/`message`/`requestId` and optional `fields[]`.
@@ -77,7 +77,7 @@ Expected API failures never throw JSON-RPC errors; the tool returns:
 
 ### `hint` coverage in MCP
 
-`result.ts` adds a `hint` for: `unauthorized`, `invalid_api_key`, `api_key_revoked`, `api_key_expired`, `insufficient_scope`, `plan_email_not_supported`, `rate_limit_exceeded`, `preview_rate_limit_exceeded`, `draft_already_exists`, `template_version_not_draft`, `template_disabled`, `not_found`, `invalid_template_params`, `invalid_render_params`, `schema_validation_failed`, `variable_schema_conflict`, `batch_limit_exceeded`, `quota_exceeded`, `template_quota_exceeded`, `mail_channel_quota_exceeded`, `attachment_pdf_not_published`, `attachments_size_exceeded`, `recipient_limit_exceeded`, `invalid_deliver_routing`, `email_template_disabled`, `email_template_has_no_active_version`, `email_template_routing_required`, `template_version_not_published`, `template_has_no_active_version`, `typst_inline_forbidden`, `render_batch_token_invalid`, `temp_asset_etag_mismatch`, `temp_asset_too_large`, `temp_asset_protocol_forbidden`, `render_timeout`, `render_failed`, `asset_storage_not_configured`, `artifact_write_failed`. Unknown codes fall back to generic hints for `401`/`403`/`429`; codes without a specific hint (e.g. `idempotency_key_payload_mismatch`, `idempotency_key_in_progress`, `page_limit_exceeded`, `service_unavailable`, `render_batch_token_forbidden`) have no `hint` — read `error`/`message`/extra fields.
+The MCP server adds a `hint` for: `unauthorized`, `invalid_api_key`, `api_key_revoked`, `api_key_expired`, `insufficient_scope`, `plan_email_not_supported`, `rate_limit_exceeded`, `preview_rate_limit_exceeded`, `draft_already_exists`, `template_version_not_draft`, `template_disabled`, `not_found`, `invalid_template_params`, `invalid_render_params`, `schema_validation_failed`, `variable_schema_conflict`, `batch_limit_exceeded`, `quota_exceeded`, `template_quota_exceeded`, `mail_channel_quota_exceeded`, `attachment_pdf_not_published`, `attachments_size_exceeded`, `recipient_limit_exceeded`, `invalid_deliver_routing`, `email_template_disabled`, `email_template_has_no_active_version`, `email_template_routing_required`, `template_version_not_published`, `template_has_no_active_version`, `typst_inline_forbidden`, `render_batch_token_invalid`, `temp_asset_etag_mismatch`, `temp_asset_too_large`, `temp_asset_protocol_forbidden`, `render_timeout`, `render_failed`, `asset_storage_not_configured`, `artifact_write_failed`. Unknown codes fall back to generic hints for `401`/`403`/`429`; codes without a specific hint (e.g. `idempotency_key_payload_mismatch`, `idempotency_key_in_progress`, `page_limit_exceeded`, `service_unavailable`, `render_batch_token_forbidden`) have no `hint` — read `error`/`message`/extra fields.
 
 ## HTTP status and error-code matrix
 
@@ -85,7 +85,7 @@ Expected API failures never throw JSON-RPC errors; the tool returns:
 
 | `error` | Typical trigger / extra fields | Fix / retryable |
 | --- | --- | --- |
-| *(plain-text `400`, no `error` code)* | Malformed JSON syntax rejected by the Axum extractor; not the JSON envelope | Fix the JSON syntax; no quota. |
+| *(plain-text `400`, no `error` code)* | Malformed JSON syntax rejected by the JSON parser; not the JSON envelope | Fix the JSON syntax; no quota. |
 | `invalid_api_key_params` | Control-plane key create: name not 1..=80, bad scope, only `workspace:read`, bad `expiresIn` | Console only; fix input. |
 | `invalid_template_params` | Bad name/description/category/changelog/sampleData; bad `status`/`category`/`range`/`tz`/cursor; preview `format` ≠ svg or `override`; `sourceLibraryId` + `layout` together; email subject/body/routing/draft `versionId`; template/schema issues surfaced as params | Fix payload; no quota. |
 | `invalid_render_params` | Missing `templateId`; `data` not an object / empty array / non-object item; bad `output`; bad `filenameRule` (>240 or invalid Liquid syntax); `batchToken` file spec invalid (wrong content type/zero length); `Idempotency-Key` >128 chars | Fix payload; no quota; `billed:false`. |
@@ -156,13 +156,13 @@ Expected API failures never throw JSON-RPC errors; the tool returns:
 | `asset_too_large` | `413` | Template asset exceeds max (`maxBytes`, `billed:false`); console asset flow. |
 | `temp_asset_too_large` | `413` | Temporary WebP > 512 KiB (`maxBytes: 524288`, `billed:false`); re-encode. |
 | *(plain-text `415`, no `error` code)* | `415` | Missing or non-`application/json` `Content-Type` on a JSON endpoint. MCP wraps as `http_415` if it reaches the API. | Send `Content-Type: application/json` (MCP does this automatically). |
-| `http_413` (plain extractor 413; MCP code) | `413` | JSON request body exceeds the **effective ~2 MiB API limit** (Axum default; the documented batch limit of 32 MiB is not yet wired in the API). The body may be a plain-text rejection, not the standard error JSON, and may not carry `X-Request-Id`/rate headers because it is rejected before the handler; MCP wraps non-JSON errors as `http_413`. Fix: split `data`/`recipients` into smaller batches so each request body stays under ~2 MiB. No quota is charged. |
+| `http_413` (plain 413; MCP code) | `413` | JSON request body exceeds the **effective ~2 MiB API limit** (the documented batch limit of 32 MiB is not yet enabled on the API). The body may be a plain-text rejection, not the standard error JSON, and may not carry `X-Request-Id`/rate headers because it is rejected before the handler; MCP wraps non-JSON errors as `http_413`. Fix: split `data`/`recipients` into smaller batches so each request body stays under ~2 MiB. No quota is charged. |
 
 ### 422 — Unprocessable content
 
 | `error` | Trigger / extra | Fix |
 | --- | --- | --- |
-| *(plain-text `422`, no `error` code)* | `422` | Missing required JSON body field or wrong JSON type rejected by the Axum extractor (e.g. missing `templateId`, `data` not an object). MCP wraps as `http_422` if it reaches the API. | Fix the request body shape/types; distinct from `schema_validation_failed` (which is about `data` values). |
+| *(plain-text `422`, no `error` code)* | `422` | Missing required JSON body field or wrong JSON type rejected by the request parser (e.g. missing `templateId`, `data` not an object). MCP wraps as `http_422` if it reaches the API. | Fix the request body shape/types; distinct from `schema_validation_failed` (which is about `data` values). |
 | `schema_validation_failed` | `data` fails the closed template/merged schema — `fields[]` (up to 50; each `{path, code, error}`), `billed:false`. Codes: `required`, `type_mismatch`, `max_length`, `invalid_enum`, `out_of_range`, `invalid_color`, `invalid_image_ref`, `array_too_short`, `array_too_long`, `remote_image_disabled`. | Fix `data` per field paths; run `validate_render` first (free). |
 | `template_schema_invalid` | Template definition fails static validation — `errors[]` (each `{path, code, message}`). | Fix the layout/variables/computed; see [pdfpost-pdf-templates](../../pdfpost-pdf-templates/SKILL.md). |
 | `typst_compile_error` | Typst compile diagnostics — `diagnostics[]` (not expected for tenant Scene templates). | Use Scene JSON only. |
@@ -199,7 +199,7 @@ Expected API failures never throw JSON-RPC errors; the tool returns:
 | `method_not_allowed` | HTTP 405 | `GET`/`DELETE` on `/api/mcp`; no SSE/session. |
 | `configuration_error` | HTTP 500 | MCP server env misconfigured (e.g. invalid `PDFPOST_API_BASE_URL`). |
 | `not_found` | HTTP 404 | Unknown MCP path (e.g. `/api/artifacts/...`). |
-| `http_400` / `http_413` / `http_415` / `http_422` | Tool `isError` | Upstream Axum extractor rejected the request (malformed JSON, body over ~2 MiB, wrong content type, missing/wrong-type field). `message` is the upstream plain-text message; no `hint`. |
+| `http_400` / `http_413` / `http_415` / `http_422` | Tool `isError` | Upstream JSON parser rejected the request (malformed JSON, body over ~2 MiB, wrong content type, missing/wrong-type field). `message` is the upstream plain-text message; no `hint`. |
 
 ## Idempotency semantics
 
@@ -274,17 +274,7 @@ Rules:
 7. **`409 idempotency_key_payload_mismatch`** — you reused a key with a changed payload (or switched `stream` ↔ `artifact` for `/render`). If the original request was intentional, replay it with the exact original payload to recover the original result; for a genuinely new request, generate a new key. `409 idempotency_key_in_progress` → wait ~2 s and retry, or poll the job if the first call may have completed.
 8. **`429 rate_limit_exceeded` / `preview_rate_limit_exceeded`** — wait `retryAfterSecs` (or `Retry-After`) with backoff before retrying; batch your calls and use `limit`/pagination; remember preview is 30/hour. If `quota_exceeded`, check `get_workspace` quota (`pdfRemaining`/`emailRemaining`) and `metric`; reduce scope or upgrade — do not retry until the period resets.
 9. **`503 asset_storage_not_configured` / `artifact_write_failed`** — no quota was charged (release/rollback occurred). Use `output:"stream"` for sync renders, or retry with an idempotency key once storage is available. For batch renders/deliveries, wait for the operator to fix R2; `503 service_unavailable` on deliver means payload storage is unconfigured.
-10. **`413` / `http_413` (request body too large)** — the current API body limit is Axum's ~2 MiB default even though docs say batch body ≤ 32 MiB. Split the batch/recipients or reduce `data`; MCP's 36 MiB transport limit does not raise the upstream limit. No quota was charged.
+10. **`413` / `http_413` (request body too large)** — the current API body limit is ~2 MiB even though docs say batch body ≤ 32 MiB. Split the batch/recipients or reduce `data`; MCP's 36 MiB transport limit does not raise the upstream limit. No quota was charged.
 11. **`upstream_timeout` / `upstream_network` / `upstream_aborted`** — timeout/network are retryable: back off, and for billed calls retry with the **same** `idempotencyKey` and payload; for large renders raise `PDFPOST_MCP_UPSTREAM_TIMEOUT_MS` (≤600000) and the client tool timeout. On `upstream_aborted`, the call may have reached PDFPost: for `deliver*`/`render*batch`, check `get_job`/logs before resubmitting; for sync render, replay with the same key.
 12. **`404`** — re-list templates/jobs and confirm the ID belongs to this workspace; if the path is a publish/delete/artifact/console route, it is expected to be absent on `/api/v1/*` — ask the human to use the console. For `GET /email-templates/{id}?versionId=` a foreign `versionId` returns `404`.
 13. **MCP `403 forbidden_origin` / `405`** — use a CLI/harness client (no `Origin`) or have the operator allowlist the origin (`PDFPOST_MCP_CORS_ORIGINS`). `405` on `GET`/`DELETE` is expected (no SSE, stateless sessions); check the client uses Streamable HTTP (`type: "http"` / `streamableHttp`) and not SSE/stdio.
-
-## Sources
-
-- `pdfpost-api/src/error.rs` — every error constructor, HTTP status, code, extra fields, and `Retry-After` header emission; `src/error.rs::into_response_with_request_id`.
-- `pdfpost-api/src/pdf_render.rs` — `IdempotencyLease`, `claim_idempotency_key`, `idempotency_key_payload_mismatch` / `_in_progress`, `MAX_FILENAME_RULE_CHARS`, `IDEMPOTENCY_TTL_HOURS`, `ARTIFACT_DOWNLOAD_PRESIGN_SECS`, `SYNC_ARTIFACT_TTL_SECS`, `extract_job_errors`, `build_sync_pdf_response`, `build_sync_artifact_response`.
-- `pdfpost-api/src/pdf_templates/data_plane.rs` — render/batch idempotency, quota settle/release, artifact upload failure handling, job loader, `pollUrl`/`statusUrl`, artifact expiry, rate limits; `src/email_templates/data_plane.rs` — deliver/batch idempotency and 202 bodies; `src/templates.rs` — `validate_*` helpers.
-- `pdfpost-api/src/quota_engine.rs` — reserve/commit/release, `quota_exceeded` metric selection; `src/api_keys.rs` — auth pipeline order; `src/pdf_templates/render_batch_tokens.rs` — batch-token errors/rate limit.
-- `architecture/apis/open_api.md` §1.1, §1.3, §7–§9; `architecture/apis/pdf_template.md` §9; `architecture/apis/email_template.md` §6; `architecture/designs/pdf_render_jobs.md` (idempotency/artifact flow).
-- `pdfpost-mcp/src/lib/mcp/result.ts` — hint table, `apiErrorResult`, `transportErrorResult`, `toolErrorResult`; `src/lib/mcp/api-client.ts` — error/meta parsing, no retry; `src/lib/mcp/tools/render-result.ts` — `invalid_artifact_response`; `src/lib/mcp/instructions.ts`.
-- `pdfpost-mcp/tests/tools.test.ts`, `tests/api-client.test.ts`, `scripts/e2e-http.mjs` — error mapping and stream/artifact behavior.

@@ -8,10 +8,8 @@
  *   node scripts/check-repo.mjs --help
  *
  * Paths are resolved relative to this script's own location, so the script survives
- * repo renames and symlinks. It scans `skills/` only (never `docs/`). Authoritative
- * sibling repos (`../architecture`, `../pdfpost-api`, `../pdfpost-mcp`) are read when
- * present; when they are absent the script falls back to embedded canonical facts and
- * emits a warning, so it can run standalone.
+ * repo renames and symlinks. It scans `skills/` only (never `docs/`) and validates
+ * against the embedded canonical baselines so it runs fully standalone.
  *
  * What is checked
  * ---------------
@@ -28,20 +26,19 @@
  *    Links escaping the repo or pointing at `docs/` are errors.
  * 3. Every JSON file under `skills/` (especially `skills/** /examples/`) parses.
  * 4. Plans / limits consistency: plan tables and prose plan triples are extracted and
- *    compared with `../pdfpost-api/config/plans.toml` (or embedded canonical values),
- *    cross-skill contradictions are reported, and non-plan limits (preview 30/h,
- *    cc <= 10, attachments <= 10, 18 MiB, 50/100 pages, 2 MiB / 512 KiB, 25 versions,
- *    100 logs, 200 WebP, 60 token req/min) are checked for wrong values.
- * 5. MCP tool list: 26 tool names from `../pdfpost-mcp` (`EXPECTED_TOOLS`) must all be
- *    documented; invented tool-like identifiers are reported.
- * 6. Open API endpoints: 26 method+path entries from `../architecture/apis/open_api.md`
- *    section 2 must all be documented; unknown `/api/v1/...` paths and wrong methods are
- *    reported (negative/console-only statements are exempt).
- * 7. Cross-cutting behaviours confirmed by the lead/source: maxLength/itemMaxLength
- *    1..=1024 + runtime 1024-byte cap (stale 20,000 rejected); effective ~2 MiB Axum JSON
- *    body limit vs documented 32 MiB/36 MiB; 202 shapes (`statusUrl` for render/batch,
- *    `pollUrl`+`estimatedAttachments`/`total` for deliver); 6-counter `deliverySummary`;
- *    delivery worker filtering `managed_domain`.
+ *    compared with the embedded canonical values, cross-skill contradictions are
+ *    reported, and non-plan limits (preview 30/h, cc <= 10, attachments <= 10, 18 MiB,
+ *    50/100 pages, 2 MiB / 512 KiB, 25 versions, 100 logs, 200 WebP, 60 token req/min)
+ *    are checked for wrong values.
+ * 5. MCP tool list: all 26 canonical tool names must be documented; invented tool-like
+ *    identifiers are reported.
+ * 6. Open API endpoints: all 26 canonical method+path entries must be documented;
+ *    unknown `/api/v1/...` paths and wrong methods are reported (negative/console-only
+ *    statements are exempt).
+ * 7. Cross-cutting behaviours: maxLength/itemMaxLength 1..=1024 + runtime 1024-byte cap
+ *    (stale 20,000 rejected); effective ~2 MiB JSON body limit vs documented 32 MiB/36 MiB;
+ *    202 shapes (`statusUrl` for render/batch, `pollUrl`+`estimatedAttachments`/`total` for
+ *    deliver); 6-counter `deliverySummary`; delivery worker filtering `managed_domain`.
  * 8. Hygiene: possible leaked API keys (`ppk_...`), bearer tokens, private keys, signed
  *    URLs, absolute host paths, TODO/FIXME/TBD placeholders.
  *
@@ -55,21 +52,11 @@ import { fileURLToPath } from 'node:url';
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..');
 const SKILLS_DIR = path.join(REPO_ROOT, 'skills');
-const WORKSPACE_ROOT = path.resolve(REPO_ROOT, '..');
 
 const EXPECTED_SKILLS = ['pdfpost', 'pdfpost-api', 'pdfpost-pdf-templates', 'pdfpost-email-templates'];
 
-const SOURCE_PATHS = {
-  plans: path.join(WORKSPACE_ROOT, 'pdfpost-api', 'config', 'plans.toml'),
-  openApi: path.join(WORKSPACE_ROOT, 'architecture', 'apis', 'open_api.md'),
-  mcpToolsTest: path.join(WORKSPACE_ROOT, 'pdfpost-mcp', 'tests', 'tools.test.ts'),
-  mcpToolsDir: path.join(WORKSPACE_ROOT, 'pdfpost-mcp', 'src', 'lib', 'mcp', 'tools'),
-};
-
 // ---------------------------------------------------------------------------
-// Embedded canonical facts (used as fallback + drift check against sibling repos)
-// Source: pdfpost-api/config/plans.toml; pdfpost-mcp/tests/tools.test.ts;
-// architecture/apis/open_api.md §2. Update here when upstream changes.
+// Embedded canonical facts (update here when the public contract changes)
 // ---------------------------------------------------------------------------
 
 const EMBEDDED_PLANS = {
@@ -172,8 +159,8 @@ const CANONICAL_ENDPOINTS = [
 
 // 4-digit years and deliberately fake doc IDs should not be treated as plan numbers.
 const KNOWN_DUMMY_PPK = new Set([
-  // Fake example key that appears in architecture/apis/api_key.md; flagged unless a
-  // skill explicitly needs it, because real-looking keys should not ship in a skill.
+  // Fake example key; flagged unless a skill explicitly needs it, because
+  // real-looking keys should not ship in a skill.
   'ppk_4e9bK8mNpQ2rStUvWxYz0123456789AbCdEfGhIjKlM',
 ]);
 
@@ -690,7 +677,7 @@ function checkLinks(markdownFiles) {
       const resolved = path.resolve(path.dirname(file), target);
       const insideRepo = resolved === REPO_ROOT || resolved.startsWith(REPO_ROOT + path.sep);
       if (!insideRepo) {
-        // Even if the file exists on disk (e.g. ../../pdfpost-api/...), it is not portable.
+        // Even if the file exists on disk outside the repo, it is not portable.
         if (fs.existsSync(resolved)) {
           addError(section, file, item.line, `link \`${target}\` escapes the repository (resolves to \`${resolved}\`); skills must be self-contained`);
         } else {
@@ -809,33 +796,6 @@ const PLAN_LIMIT_KEYS = [
 ];
 
 function loadPlanFacts() {
-  const section = 'plans';
-  if (isFile(SOURCE_PATHS.plans)) {
-    const parsed = parsePlansToml(readText(SOURCE_PATHS.plans));
-    if (Object.keys(parsed.plans).length === 0) {
-      addWarning(section, SOURCE_PATHS.plans, undefined, 'could not parse any plans from plans.toml; using embedded canonical values');
-      sources.plans = 'embedded';
-      return { plans: EMBEDDED_PLANS, limits: EMBEDDED_LIMITS };
-    }
-    sources.plans = rel(SOURCE_PATHS.plans);
-    // Drift check against embedded canonical facts.
-    for (const plan of ['free', 'pro', 'business']) {
-      for (const key of PLAN_LIMIT_KEYS) {
-        const a = parsed.plans[plan]?.[key];
-        const b = EMBEDDED_PLANS[plan]?.[key];
-        if (a !== b) {
-          addWarning(section, SOURCE_PATHS.plans, undefined, `plans.toml drift: ${plan}.${key} = ${JSON.stringify(a)} but check-repo.mjs embeds ${JSON.stringify(b)}; update check-repo.mjs`);
-        }
-      }
-    }
-    for (const key of Object.keys(EMBEDDED_LIMITS)) {
-      if (parsed.limits[key] !== EMBEDDED_LIMITS[key]) {
-        addWarning(section, SOURCE_PATHS.plans, undefined, `plans.toml drift: ${key} = ${JSON.stringify(parsed.limits[key])} but check-repo.mjs embeds ${JSON.stringify(EMBEDDED_LIMITS[key])}; update check-repo.mjs`);
-      }
-    }
-    return { plans: parsed.plans, limits: { ...EMBEDDED_LIMITS, ...parsed.limits } };
-  }
-  addWarning(section, undefined, undefined, `source \`${rel(SOURCE_PATHS.plans)}\` not found; using embedded canonical plan values`);
   sources.plans = 'embedded';
   return { plans: EMBEDDED_PLANS, limits: EMBEDDED_LIMITS };
 }
@@ -1143,7 +1103,7 @@ function checkPlans(markdownFiles) {
   // Guard: if the parsed catalogue unexpectedly lost a plan, fall back to embedded.
   for (const p of ['free', 'pro', 'business']) {
     if (!plans[p]) {
-      addWarning(section, SOURCE_PATHS.plans, undefined, `plan \`${p}\` missing from plans.toml; using embedded values for it`);
+      addWarning(section, undefined, undefined, `plan \`${p}\` missing from plan definitions; using embedded values for it`);
       plans[p] = EMBEDDED_PLANS[p];
     }
   }
@@ -1373,7 +1333,7 @@ function checkPlans(markdownFiles) {
     lines.forEach((line, idx) => {
       if (/\bScale\b/.test(line)) {
         if (/(?:not\s+in\s+plans\.toml|not\s+a\s+(?:current\s+)?plan|does\s+not\s+exist|no\s+[`']?scale|only\s+[`']?free|only\s+Free\/Pro\/Business|plans\.toml\s+contains\s+only|appears?\s+in\s+(?:some\s+tool|MCP)|stale|not\s+defined|不在\s*plans\.toml|不存在|并非|不是.*计划)/i.test(line)) return;
-        addWarning(section, file, idx + 1, 'mentions "Scale"; plans.toml currently defines only free/pro/business — ensure it is not presented as an existing plan');
+        addWarning(section, file, idx + 1, 'mentions "Scale"; only free/pro/business plans exist — ensure it is not presented as an existing plan');
       }
     });
   }
@@ -1695,7 +1655,7 @@ function checkCrossFacts(markdownFiles) {
             if (n === 1024) {
               seen.maxLength1024++;
             } else if (n === 20000 || n === 2000) {
-              addError(section, file, lineNo, `stale maxLength/runtime cap: found ${n}, expected 1024 (chars) / 1024 UTF-8 bytes; see schema/mod.rs:36, compile.rs:165-173,296-306, runtime.rs:224-231`);
+              addError(section, file, lineNo, `stale maxLength/runtime cap: found ${n}, expected 1024 (chars) / 1024 UTF-8 bytes`);
             } else if (n >= 1000 && n !== 1024) {
               addError(section, file, lineNo, `maxLength/runtime string cap mismatch: found ${n}, expected 1024 (chars) / 1024 UTF-8 bytes`);
             }
@@ -1783,7 +1743,7 @@ function checkCrossFacts(markdownFiles) {
     { re: /\bBind DSL\b/i, label: 'legacy `Bind DSL` terminology (use controlled Shopify Liquid bindings)' },
     { re: /\bbind-dsl\.md\b/i, label: 'deleted reference `bind-dsl.md` (use `liquid-bindings.md`)' },
     { re: /\bMAX_IF_DEPTH\b/, label: 'legacy constant `MAX_IF_DEPTH` (use `MAX_BLOCK_DEPTH`)' },
-    { re: /pdfpost-pdf\/src\/bind\.rs\b/, label: 'deleted module path `pdfpost-pdf/src/bind.rs` (use `pdfpost-pdf/src/bind/`)' },
+    { re: /pdfpost-pdf\/src\/bind\.rs\b/, label: 'internal module path leaked' },
     { re: /\bBind DSL has no loops\b/i, label: 'stale `no loops` claim (Tier 2 supports bounded `{% for %}`)' },
   ];
   const allSkillFiles = walkFiles(SKILLS_DIR, (f) => /\.(?:md|json)$/i.test(f));
@@ -1825,48 +1785,8 @@ function checkCrossFacts(markdownFiles) {
 // ---------------------------------------------------------------------------
 
 function loadMcpTools() {
-  const section = 'tools';
-  let source = 'embedded';
-  let tools = CANONICAL_TOOLS;
-  let found = false;
-  if (isFile(SOURCE_PATHS.mcpToolsTest)) {
-    const text = readText(SOURCE_PATHS.mcpToolsTest);
-    const m = /EXPECTED_TOOLS\s*=\s*\[([\s\S]*?)\]/.exec(text);
-    if (m) {
-      const names = [...m[1].matchAll(/'([a-z0-9_]+)'/g)].map((x) => x[1]);
-      if (names.length > 0) {
-        tools = names;
-        source = rel(SOURCE_PATHS.mcpToolsTest);
-        found = true;
-      }
-    }
-  }
-  if (!found && isDir(SOURCE_PATHS.mcpToolsDir)) {
-    const names = [];
-    for (const f of walkFiles(SOURCE_PATHS.mcpToolsDir, (p) => p.endsWith('.ts'))) {
-      const text = readText(f);
-      for (const m of text.matchAll(/registerTool\(\s*'([a-z0-9_]+)'/g)) names.push(m[1]);
-    }
-    if (names.length > 0) {
-      tools = names.sort();
-      source = rel(SOURCE_PATHS.mcpToolsDir);
-      found = true;
-    }
-  }
-  if (!found) {
-    addWarning(section, undefined, undefined, `MCP tool sources not found under \`${rel(path.dirname(SOURCE_PATHS.mcpToolsDir))}\`; using embedded 26-tool list`);
-  } else {
-    const a = [...tools].sort().join(',');
-    const b = [...CANONICAL_TOOLS].sort().join(',');
-    if (a !== b) {
-      addWarning(section, SOURCE_PATHS.mcpToolsTest, undefined, `MCP tool list drift: upstream has ${tools.length} tools but check-repo.mjs embeds ${CANONICAL_TOOLS.length}; update check-repo.mjs and skills`);
-    }
-    if (tools.length !== 26) {
-      addWarning(section, undefined, undefined, `upstream tool list has ${tools.length} tools (expected 26); update skills and check-repo.mjs`);
-    }
-  }
-  sources.tools = source;
-  return [...new Set(tools)];
+  sources.tools = 'embedded';
+  return [...new Set(CANONICAL_TOOLS)];
 }
 
 function checkTools(markdownFiles, complete) {
@@ -1964,49 +1884,8 @@ function checkTools(markdownFiles, complete) {
 // ---------------------------------------------------------------------------
 
 function loadEndpoints() {
-  const section = 'endpoints';
-  let source = 'embedded';
-  let endpoints = CANONICAL_ENDPOINTS.map(([m, p]) => ({ method: m, path: p }));
-  if (isFile(SOURCE_PATHS.openApi)) {
-    const text = readText(SOURCE_PATHS.openApi);
-    const lines = text.split('\n');
-    let start = lines.findIndex((l) => /^## 2\.\s/.test(l));
-    if (start === -1) start = lines.findIndex((l) => /^## 2\./.test(l));
-    let end = lines.length;
-    if (start !== -1) {
-      for (let i = start + 1; i < lines.length; i++) {
-        if (/^## /.test(lines[i])) {
-          end = i;
-          break;
-        }
-      }
-    }
-    const parsed = [];
-    if (start !== -1) {
-      for (let i = start; i < end; i++) {
-        const m = /^\|\s*\d+\s*\|\s*`(GET|POST|PUT|PATCH|DELETE)\s+(\/api\/v1\/[^`]+)`\s*\|/.exec(lines[i]);
-        if (m) parsed.push({ method: m[1], path: m[2].trim() });
-      }
-    }
-    if (parsed.length > 0) {
-      endpoints = parsed;
-      source = rel(SOURCE_PATHS.openApi);
-      const a = parsed.map((e) => `${e.method} ${e.path.replace(/\{[^}]+\}/g, '{}')}`).sort().join('\n');
-      const b = CANONICAL_ENDPOINTS.map(([m, p]) => `${m} ${p.replace(/\{[^}]+\}/g, '{}')}`).sort().join('\n');
-      if (a !== b) {
-        addWarning(section, SOURCE_PATHS.openApi, undefined, `Open API endpoint list drift: upstream has ${parsed.length} endpoints but check-repo.mjs embeds ${CANONICAL_ENDPOINTS.length}; update check-repo.mjs and skills`);
-      }
-      if (parsed.length !== 26) {
-        addWarning(section, undefined, undefined, `upstream open_api.md §2 lists ${parsed.length} endpoints (expected 26)`);
-      }
-    } else {
-      addWarning(section, SOURCE_PATHS.openApi, undefined, 'could not parse §2 endpoint table; using embedded canonical list');
-    }
-  } else {
-    addWarning(section, undefined, undefined, `source \`${rel(SOURCE_PATHS.openApi)}\` not found; using embedded 26-endpoint list`);
-  }
-  sources.endpoints = source;
-  return endpoints;
+  sources.endpoints = 'embedded';
+  return CANONICAL_ENDPOINTS.map(([m, p]) => ({ method: m, path: p }));
 }
 
 function normPath(raw) {
@@ -2329,11 +2208,11 @@ Checks:
   1. Agent Skills structure/frontmatter (name, description, compatibility, metadata, SKILL.md length)
   2. Relative Markdown links/images and reference definitions
   3. JSON files (all skills/**/*.json, especially examples/)
-  4. Plan/limit consistency across skills vs pdfpost-api/config/plans.toml (when present)
+  4. Plan/limit consistency across skills vs embedded canonical plan definitions
      plus preview 30/h, cc<=10, attachments<=10, 18 MiB, 50/100 pages, 2 MiB/512 KiB,
      25 versions, 100 logs, 200 WebP, 60 token/min
-  5. MCP tools: all 26 names from pdfpost-mcp must be documented; invented tool-like names warned
-  6. Open API endpoints: all 26 from architecture/apis/open_api.md §2 must be documented;
+  5. MCP tools: all 26 canonical tool names must be documented; invented tool-like names warned
+  6. Open API endpoints: all 26 canonical endpoints must be documented;
      unknown /api/v1 paths warned, wrong methods errored
   7. Cross-facts: maxLength/runtime cap 1024 (not 20,000); effective ~2 MiB JSON body limit;
      202 statusUrl/pollUrl shapes; 6-counter deliverySummary; managed_domain filter note
@@ -2341,7 +2220,6 @@ Checks:
 
 Exit code 0 = no errors; 1 = errors or missing skills dir. Warnings do not fail the run.
 Paths resolve relative to this script, so the repo can be renamed or symlinked.
-When sibling source repos are absent, embedded canonical facts are used and a warning is emitted.
 `;
 
 function printHuman() {
