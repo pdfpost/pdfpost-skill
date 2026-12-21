@@ -16,7 +16,7 @@
 | `scripts/check-repo.mjs` | Automated QA script (frontmatter, links, JSON, cross-skill consistency, secret scan) |
 | `skills/pdfpost/` | **Entry skill**: system model, MCP quickstart, three standard workflows, hard guardrails, limits quick reference, gotchas, and glossary |
 | `skills/pdfpost-api/` | Open API + MCP: connection setup, 26 endpoints / 26 tools, auth/scopes, errors/retries, plans and limits, and request examples |
-| `skills/pdfpost-pdf-templates/` | PDF template authoring: Scene JSON v2, Bind DSL, computed expressions, asset policy, validation/limits, and example JSON |
+| `skills/pdfpost-pdf-templates/` | PDF template authoring: Scene JSON v2, controlled Shopify Liquid bindings (Tier 1 + Tier 2), computed expressions, asset policy, validation/limits, and example JSON |
 | `skills/pdfpost-email-templates/` | Email template authoring and delivery: template JSON, merged schema, attachment slots, routing/channels, `deliver`, limits/errors, and examples |
 
 Place deep, on-demand reference material in each skill's `references/` directory and copy-pasteable JSON in `examples/`. Each skill has a single entry point (`SKILL.md`); keep it concise rather than turning it into an exhaustive manual (see §3).
@@ -29,7 +29,7 @@ Place deep, on-demand reference material in each skill's `references/` directory
 | :--- | :--- | :--- |
 | Open API contract, 26 endpoints, scopes, error codes, output modes | `../architecture/apis/open_api.md`, `../architecture/apis/api_key.md` | `../pdfpost-api/src/**` (`data_plane.rs`, `routes*`, `error.rs`) |
 | PDF template API, versions/drafts, preview, data plane | `../architecture/apis/pdf_template.md` | `../pdfpost-api/src/pdf_templates/` (`schema_codec.rs`, `versions.rs`, `data_plane.rs`, `render_batch_tokens.rs`) |
-| Scene JSON v2, elements, Bind DSL, computed expressions, asset/image security | `../architecture/13-pdf-generation-schema-validation-api-and-dataflow.md`; `../pdfpost-pdf/src/**` is the final source of truth | `../pdfpost-pdf/src/{schema,scene}/**`, `bind.rs`, `expr.rs`, `assets.rs`, `service.rs`, `typst/scene.typ`, `tests/engine_and_schema_tests.rs` |
+| Scene JSON v2, elements, controlled Shopify Liquid bindings, computed expressions, asset/image security | `../architecture/designs/pdf_template_engine.md`; `../pdfpost-pdf/src/**` is the final source of truth | `../pdfpost-pdf/src/{schema,scene,bind}/**`, `expr.rs`, `assets.rs`, `service.rs`, `typst/scene.typ`, `tests/engine_and_schema_tests.rs` |
 | Official library templates | `../pdfpost-api/assets/library/*/template.json` (9 real templates) | Same as above |
 | Email templates, merged schema, attachments, routing, delivery | `../architecture/apis/email_template.md`, `../architecture/models/email_template.md`, `../architecture/apis/mail_channel.md`, `../architecture/models/mail_channel.md`, `../architecture/designs/mail_delivery_pipeline.md`, `mail_routing_and_security.md` | `../pdfpost-api/src/email_templates/**`, mail routes/channel implementation, `../pdfpost-web/src/lib/email-templates/types.ts` |
 | Plans, quotas, batch sizes, retention | `../pdfpost-api/config/plans.toml` | `../pdfpost-api/src/config.rs`, `billing.rs` |
@@ -86,7 +86,7 @@ These are the facts agents most often get wrong and that drift most easily when 
 | `plans.toml` plans, quotas, rate limits, retention | `skills/pdfpost-api/references/limits-and-plans.md`, `skills/pdfpost/SKILL.md` (quick reference), `skills/pdfpost-pdf-templates/references/validation-and-limits.md`, `skills/pdfpost-email-templates/references/limits-and-validation.md`, assertions in `scripts/check-repo.mjs` |
 | Open API endpoints, scopes, error codes | `architecture/apis/open_api.md` (upstream) → `skills/pdfpost-api/references/{open-api-endpoints,auth-and-scopes,errors-and-retries}.md`, `skills/pdfpost/SKILL.md`, `examples/` |
 | MCP tools or client configs | `pdfpost-mcp` (upstream) → `skills/pdfpost-api/references/{mcp-tools,mcp-connection}.md`, `skills/pdfpost/SKILL.md` |
-| PDF engine schema, DSL, expressions, assets, validation | `pdfpost-pdf` + `architecture/13` → `skills/pdfpost-pdf-templates/references/*`, `examples/*.json`, `skills/pdfpost/references/glossary.md` |
+| PDF engine schema, Liquid bindings, expressions, assets, validation | `pdfpost-pdf` + `../architecture/designs/pdf_template_engine.md` → `skills/pdfpost-pdf-templates/references/*`, `examples/*.json`, `skills/pdfpost/references/glossary.md` |
 | Email template fields, merge rules, attachments, routing, delivery | `architecture/apis/email_template.md`, etc. → `skills/pdfpost-email-templates/references/*`, `examples/*`, `glossary.md` |
 | Public website `SKILL.md` / `llms-full.txt` facts | `../pdfpost-landpage/src/lib/agent-skill.ts` (separate repo) kept consistent with this repo; note its leaner public-facing scope |
 

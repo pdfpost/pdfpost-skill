@@ -304,7 +304,7 @@ curl -sS -X POST "$API/render/batch" -H "$AUTH" -H "Content-Type: application/js
       { "invoiceNo": "INV-2", "items": [{ "desc": "B", "qty": 2, "unitPrice": 20 }] }
     ],
     "filename": "invoices.zip",
-    "filenameRule": "INV-{{invoiceNo}}.pdf"
+    "filenameRule": "INV-{{ invoiceNo | strip | upcase }}.pdf"
   }'
 # -> 202 { jobId, statusUrl, total, ... }
 curl -sS -H "$AUTH" "$API/jobs/J9kL4mN7pQ2"

@@ -702,7 +702,7 @@ Response `202` (actual current shape):
 ```
 
 - `pollUrl` is a relative path to `GET /api/v1/jobs/{jobId}`; `estimatedAttachments` is the number of resolved attachment slots (0..=10).
-- The 202 body is intentionally minimal (`jobId`, `requestId`, `status`, `pollUrl`, `estimatedAttachments`) and does **not** include `total` or `statusUrl` in the current API implementation (older docs/examples show those; use `jobId`/`pollUrl`).
+- The 202 body is intentionally minimal (`jobId`, `requestId`, `status`, `pollUrl`, `estimatedAttachments`) and does **not** include `total` or `statusUrl`.
 - Idempotent replay returns the original `202` body (same `jobId`, no re-enqueue, no new charge). `X-Idempotent-Replay` is emitted on render replays, not on deliver replays.
 
 Request example:
@@ -758,7 +758,7 @@ Response `202` (actual current shape):
 }
 ```
 
-- `total` = number of recipients. `pollUrl` is relative. (Older docs show `statusUrl`; the current implementation returns `pollUrl` for both delivery endpoints, while `POST /render/batch` returns `statusUrl`.)
+- `total` = number of recipients. `pollUrl` is relative (both delivery endpoints return `pollUrl`, while `POST /render/batch` returns `statusUrl`).
 - Job view (`GET /jobs/{jobId}`): `jobType: "batch_deliver"`, `outputFormat: "email"`, `emailTemplateId`, `versionId` (email version), `total`, `completed`, `failed`, `progressPct`, `billed {pdf, email}`, `deliverySummary`, `totalErrors`, `errors[]` (≤100), timestamps.
 
 ---
@@ -789,12 +789,12 @@ Do not invent or call these on `/api/v1/*`. Ask a human to perform them in the c
 - `versionId` on email template detail is a **query** param; on all other version-addressed endpoints it is a path segment (`{version_id}`). Render/deliver `versionId` is in the **body**.
 - `status` filter defaults to `enabled` on both template lists — a newly created (unlaunched) template is invisible until you pass `status=all`/`unlaunched`/`has_draft` or fetch it by id.
 
-## Notes on response-shape discrepancies in older docs
+## Current response-shape notes
 
-These are verified against `pdfpost-api/src` on 2026-12-19; follow the code:
+These reflect the `pdfpost-api/src` implementation:
 
-1. **Email attachment slot fields**: actual API/MCP fields are `pdfTemplateId`, `pdfVersionId`, `filenameRule`, `dataPath` (`schema_merger.rs::AttachmentSlotInput`). The `{templateId, versionId, filename, dataPath}` example in `email_template.md` §5.2 is stale.
-2. **Deliver 202 body**: actual fields are `jobId`, `requestId`, `status`, `pollUrl`, `estimatedAttachments` (single) / `total` (batch). Older docs show `statusUrl`/`total` for single delivery.
+1. **Email attachment slot fields**: `pdfTemplateId`, `pdfVersionId`, `filenameRule`, `dataPath` (`schema_merger.rs::AttachmentSlotInput`).
+2. **Deliver 202 body**: `jobId`, `requestId`, `status`, `pollUrl`, `estimatedAttachments` (single) / `total` (batch).
 3. **`validate` response** includes `tempAssets` in addition to `valid`, `requestId`, `templateId`, `versionId`, `recordCount`, `remoteImages`, `unknownFields`, `billed`.
 4. **`maxPdfTemplates`**: `10` on Free, `null` on Pro/Business; the `100` in the `open_api.md` workspace example is illustrative.
 5. **`outputMode`**: open_api.md §9.1 says the old `outputMode` is rejected, but the current `SingleRenderRequest` has no `deny_unknown_fields`; treat `outputMode` as unsupported and use `output`. Unknown fields may be silently ignored.

@@ -179,7 +179,7 @@
                     "color": "{{accent}}"
                   },
                   {
-                    "text": "{{#if distinction}} with distinction: {{distinction}}{{/if}}."
+                    "text": "{% if distinction != blank %} with distinction: {{ distinction }}{% endif %}."
                   }
                 ]
               }
@@ -288,7 +288,7 @@
             "y": 188,
             "w": 150,
             "h": 5,
-            "content": "{{#if certNo}}Certificate No. {{certNo}}{{/if}}",
+            "content": "{% if certNo != blank %}Certificate No. {{ certNo }}{% endif %}",
             "size": 7.5,
             "letterSpacing": 0.08,
             "color": "#7a7266"

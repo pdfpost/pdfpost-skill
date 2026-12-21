@@ -303,10 +303,10 @@ Billed: 1 PDF quota on a new successful render; `0` on replay (`billedPdf: 0` / 
 | `versionId` | string? (1..=128) | no | Defaults to active; drafts rejected |
 | `batchToken` | string? (1..=8192) | no | For `tmp:` images |
 | `filename` | string? (≤200) | no | ZIP name (upstream sanitizes/caps at 120 chars incl. `.zip`) |
-| `filenameRule` | string? (≤240) | no | Per-PDF name rule; MCP rejects >240 chars **before** calling the API |
+| `filenameRule` | string? (≤240) | no | Per-PDF name rule using controlled Shopify Liquid (e.g. `CI-{{ invoiceNo \| upcase }}.pdf`); MCP rejects >240 chars **before** calling the API |
 | `idempotencyKey` | string? (1..=128) | no | Replays the original `202` for 24 h |
 
-Returns `202` body as `structuredContent`: `{jobId, requestId, status:"queued", inputFormat:"json", outputFormat:"zip", total, statusUrl, templateId, versionId}`. Poll `get_job`. The tool description mentions "Scale 1000+" — no Scale plan exists in `plans.toml`; use the `max_batch_size` from `get_workspace`.
+Returns `202` body as `structuredContent`: `{jobId, requestId, status:"queued", inputFormat:"json", outputFormat:"zip", total, statusUrl, templateId, versionId}`. Poll `get_job`. Use the `maxBatchSize` from `get_workspace` (Free 10 / Pro 100 / Business 200).
 
 ## Email delivery (Pro+)
 

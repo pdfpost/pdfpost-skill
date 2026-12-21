@@ -7,7 +7,7 @@
 - Call `get_workspace` / `GET /api/v1/workspace` first. It returns the workspace's `planCode`, `quota {pdfLimit, pdfUsed, pdfReserved, pdfRemaining, emailLimit, emailUsed, emailReserved, emailRemaining, periodStart, periodEnd}` (or `null` before the period row exists), `entitlements {allowEmailDelivery, maxPdfTemplates, maxBatchSize, rateLimitRpm, logRetentionDays}`, and the calling key's `scopes`.
 - Every `/api/v1/*` response carries `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` (seconds until window reset) and `X-Request-Id`; `Cache-Control: no-store, private`.
 - Plan defaults below come from `pdfpost-api/config/plans.toml` (single source of truth) and the enforcement points in `pdfpost-api/src/**`.
-- Current plan codes are only **`free`, `pro`, `business`** (`default_plan = "free"`). Some MCP tool descriptions mention "Scale 1,000+"; no `scale` plan exists in `plans.toml` — do not promise it.
+- Current plan codes are only **`free`, `pro`, and `business`** (`default_plan = "free"`).
 
 ## Plan entitlements (`plans.toml`)
 
@@ -92,7 +92,7 @@ Quota is reserved per request (`quota_reservations` with a TTL) and settled/rele
 | Batch pages per item | ≤ 100 pages | `DEFAULT_MAX_OUTPUT_PAGES_ASYNC`. |
 | Batch request body | Documented ≤ 32 MiB; **effective ~2 MiB today** | The worker rejects stored payloads > 32 MiB and MCP accepts request bodies up to 36 MiB by default (`PDFPOST_MCP_MAX_BODY_BYTES`). However, `pdfpost-api` does not raise Axum's default **2 MiB** JSON body limit, so any Open API/MCP request whose JSON body exceeds ~2 MiB is rejected with HTTP `413` (MCP tool error `http_413`) before the handler runs. Keep batch `data`/`recipients` payloads under ~2 MiB and split into multiple batches. |
 | Batch `filename` | ZIP name, sanitized to ≤ 120 chars (incl. `.zip`) | MCP accepts up to 200 chars. |
-| `filenameRule` | 1..=240 chars | Validated before enqueueing; must be a valid bind string (e.g. `CI-{{invoiceNo}}.pdf`). Per-entry filename stem is sanitized and capped at 76 chars; duplicate names are disambiguated. |
+| `filenameRule` | 1..=240 chars | Validated before enqueueing. On `POST /render/batch`, uses controlled Shopify Liquid (e.g. `CI-{{ invoiceNo \| strip \| upcase }}.pdf`); per-entry filename stem is sanitized and capped at 76 chars and duplicate names are disambiguated. On email attachment slots, uses simple `{{var}}` / `{{nested.path}}` interpolation (no Liquid tags/filters). |
 | Batch output | One `.zip` archive, async `202` | Success items are billed; failed items are not. |
 | `batchToken` | Opaque token, 1..=8192 chars (MCP schema) | Required when render data references `tmp:{batch_id}/{file_id}.webp`. Issued by `POST /render/batch-token`; expires in **900 s**. |
 | Batch-token files | `1..=200` WebP files per batch | API accepts `image/webp` only; `contentLength` `1..=524288` bytes (512 KiB); `clientRef` `1..=120` chars. `existingBatchToken` appends more slots to the same batch (total ≤ 200). |
@@ -177,13 +177,13 @@ Not part of the 26 `/api/v1/*` endpoints and not authenticated by API keys: `/ap
 
 ## Common wrong assumptions
 
-- **"Free allows 3 PDF templates."** Stale. Free allows **10** (`plans.toml`, enforced in `workspace_templates.rs`); Pro/Business are unlimited.
-- **"Business has 10 mail channels."** Stale. Business has **100** (Pro 3, Free 0).
+- Free plan allows **10** PDF templates (`plans.toml`, enforced in `workspace_templates.rs`); Pro/Business are unlimited.
+- Business plan allows **100** mail channels (Pro 3, Free 0).
 - **"Scale plan exists."** Not in `plans.toml`; only `free`, `pro`, `business`.
 - **"Pro workspace handshake returns `maxPdfTemplates: 100`."** No — it returns `null` (unlimited); the `100` in the Open API doc example is illustrative.
 - **"`max_members` is enforced by the API."** It is in `plans.toml` but not in the API entitlement struct or `/workspace`; don't build API logic around it.
 - **"MCP body limit = API batch limit = 32 MiB."** MCP request body defaults to 36 MiB and the documented batch payload limit is 32 MiB, but the current API keeps Axum's **2 MiB** default JSON body limit; payloads above ~2 MiB return `413` (MCP `http_413`). Treat ~2 MiB as the effective request-body ceiling and split large batches.
-- **"`attachment` example uses `templateId`/`versionId`/`filename`."** Actual slot fields are `pdfTemplateId`, `pdfVersionId`, `filenameRule`, `dataPath` (see `schema_merger.rs` and MCP `attachmentSlotSchema`; the `email_template.md` §5.2 example is stale).
+- Email attachment slot fields are `pdfTemplateId`, `pdfVersionId`, `filenameRule`, `dataPath` (`schema_merger.rs` and MCP `attachmentSlotSchema`).
 
 ## Sources
 

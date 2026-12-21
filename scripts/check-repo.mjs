@@ -1765,6 +1765,59 @@ function checkCrossFacts(markdownFiles) {
   if (seen.statusUrlRender === 0) addError(section, undefined, undefined, 'no documentation of render/batch `statusUrl` found in skills/');
   if (seen.deliverySummarySix === 0) addError(section, undefined, undefined, 'no documentation of the 6-counter deliverySummary shape {queued,sending,delivered,bounced,complained,failed} found in skills/');
   if (seen.managedDomainFilter === 0) addWarning(section, undefined, undefined, 'no note that the delivery worker filters out managed_domain channels found in skills/');
+
+  // ---- Controlled Shopify Liquid presence & legacy Mustache/Bind DSL rejection ----
+  const liquidSeen = {
+    ifTag: 0,
+    forTag: 0,
+    loopSteps: 0,
+    filterCount33: 0,
+    liquidTruthy: 0,
+  };
+  const legacyPatterns = [
+    { re: /\{\{#/, label: 'legacy Mustache block open `{{#`' },
+    { re: /\{\{\//, label: 'legacy Mustache block close `{{/`' },
+    { re: /\{\{else\}\}/, label: 'legacy Mustache `{{else}}`' },
+    { re: /\{\{!/, label: 'legacy Mustache negation `{{!`' },
+    { re: /\|\s*(?:upper|lower|trim)\b/, label: 'legacy filter name `upper`/`lower`/`trim` (use `upcase`/`downcase`/`strip`)' },
+    { re: /\bBind DSL\b/i, label: 'legacy `Bind DSL` terminology (use controlled Shopify Liquid bindings)' },
+    { re: /\bbind-dsl\.md\b/i, label: 'deleted reference `bind-dsl.md` (use `liquid-bindings.md`)' },
+    { re: /\bMAX_IF_DEPTH\b/, label: 'legacy constant `MAX_IF_DEPTH` (use `MAX_BLOCK_DEPTH`)' },
+    { re: /pdfpost-pdf\/src\/bind\.rs\b/, label: 'deleted module path `pdfpost-pdf/src/bind.rs` (use `pdfpost-pdf/src/bind/`)' },
+    { re: /\bBind DSL has no loops\b/i, label: 'stale `no loops` claim (Tier 2 supports bounded `{% for %}`)' },
+  ];
+  const allSkillFiles = walkFiles(SKILLS_DIR, (f) => /\.(?:md|json)$/i.test(f));
+  for (const file of allSkillFiles) {
+    const raw = readText(file);
+    const lines = raw.split('\n');
+    const isPdfDoc = /\/pdfpost-pdf-templates\//.test(file) && !/\/expressions\.md$/.test(file);
+    lines.forEach((line, idx) => {
+      const lineNo = idx + 1;
+      for (const { re, label } of legacyPatterns) {
+        if (re.test(line)) {
+          bump(section, 'legacyRejects');
+          addError(section, file, lineNo, `found ${label}`);
+        }
+      }
+      if (isPdfDoc && /\bno loops\b/i.test(line)) {
+        bump(section, 'legacyRejects');
+        addError(section, file, lineNo, 'stale `no loops` claim in pdfpost-pdf-templates (Tier 2 supports bounded `{% for %}`)');
+      }
+      if (file.endsWith('.md')) {
+        if (/\{%\s*if\b/.test(line)) liquidSeen.ifTag++;
+        if (/\{%\s*for\b/.test(line)) liquidSeen.forTag++;
+        if (/MAX_LOOP_STEPS[^.\n]{0,20}500/.test(line)) liquidSeen.loopSteps++;
+        if (/\b33\b[^.\n]{0,30}filters?/i.test(line)) liquidSeen.filterCount33++;
+        if (/liquid_truthy|Liquid truthiness/i.test(line)) liquidSeen.liquidTruthy++;
+      }
+    });
+  }
+  bump(section, 'liquidChecks', Object.values(liquidSeen).filter((v) => v > 0).length);
+  if (liquidSeen.ifTag === 0) addError(section, undefined, undefined, 'no controlled Liquid `{% if` documentation found in skills/');
+  if (liquidSeen.forTag === 0) addError(section, undefined, undefined, 'no controlled Liquid `{% for` documentation found in skills/');
+  if (liquidSeen.loopSteps === 0) addError(section, undefined, undefined, 'no `MAX_LOOP_STEPS = 500` assertion found in skills/');
+  if (liquidSeen.filterCount33 === 0) addError(section, undefined, undefined, 'no `33 built-in filters` assertion found in skills/');
+  if (liquidSeen.liquidTruthy === 0) addError(section, undefined, undefined, 'no Liquid truthiness (`liquid_truthy`) documentation found in skills/');
 }
 
 // ---------------------------------------------------------------------------
@@ -2328,7 +2381,7 @@ function printHuman() {
   }
   // facts
   {
-    lines.push(`${pad(status('facts'), 5)} cross-facts: ${c.facts?.capChecks ?? 0} maxLength check(s), 2 MiB note, 202 shapes, deliverySummary (${sectionErrors.facts.length} error(s), ${sectionWarnings.facts.length} warning(s))`);
+    lines.push(`${pad(status('facts'), 5)} cross-facts: ${c.facts?.capChecks ?? 0} maxLength check(s), ${c.facts?.liquidChecks ?? 0}/5 Liquid assertion(s), 2 MiB note, 202 shapes, deliverySummary (${sectionErrors.facts.length} error(s), ${sectionWarnings.facts.length} warning(s))`);
   }
   // tools
   {

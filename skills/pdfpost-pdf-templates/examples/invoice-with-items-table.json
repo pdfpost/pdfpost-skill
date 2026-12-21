@@ -199,7 +199,7 @@
                 "header": "Discount",
                 "width": "0.9fr",
                 "align": "center",
-                "cell": "{{#if discountPct}}{{discountPct | number:0}}%{{/if}}"
+                "cell": "{% if discountPct and discountPct != 0 %}{{ discountPct | number: 0 }}%{% endif %}"
               },
               {
                 "header": "Unit Price",

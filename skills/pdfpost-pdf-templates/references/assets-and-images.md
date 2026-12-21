@@ -255,7 +255,7 @@ Template design for dynamic images:
 - `pdfpost-api/src/pdf_templates/render_batch_tokens.rs`, `pdfpost-api/src/r2_storage.rs` (temp WebP/batch token)
 - `pdfpost-api/src/pdf_templates/{data_plane,public_plane,versions}.rs` (which policy each endpoint uses)
 - `pdfpost-api/src/config.rs` (`PDF_ASSET_ALLOWED_HOSTS`, `PDF_ASSET_MAX_BYTES`)
-- `architecture/13-pdf-generation-schema-validation-api-and-dataflow.md` §2.6, §3.3
+- `architecture/designs/pdf_template_engine.md` §7
 - `architecture/apis/pdf_template.md` §6, §7.4; `architecture/designs/pdf_render_jobs.md`
 - Verified against the real engine: static/default/runtime scheme handling, pruning, missing asset and
   malformed builtin render failures, small inline data URL render.

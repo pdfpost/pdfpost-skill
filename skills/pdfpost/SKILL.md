@@ -123,7 +123,7 @@ Cross-cutting limits (full tables with sources in [limits-and-plans.md](../pdfpo
 - **Omitted email `attachments` ≠ `[]`.** Omit to keep template-default attachments; pass `[]` to send none.
 - **`validate_render` scope** is `render` **or** `templates:read`; the template preview endpoint needs `templates:read`. Rendering requires `render`; delivery requires `email`.
 - **`preview` is SVG only** (`format: "svg"` or omitted); requesting `pdf` preview returns `400 invalid_template_params`.
-- **202 response shapes differ by endpoint**: `render_pdf_batch` returns `statusUrl` (plus `total`, `templateId`, `versionId`, `inputFormat`, `outputFormat`); `deliver_email` returns `pollUrl` + `estimatedAttachments` (no `total`/`statusUrl`); `deliver_email_batch` returns `pollUrl` + `total`. Always take `jobId` and call `get_job`; older docs show `statusUrl` for delivery.
+- **202 response shapes differ by endpoint**: `render_pdf_batch` returns `statusUrl` (plus `total`, `templateId`, `versionId`, `inputFormat`, `outputFormat`); `deliver_email` returns `pollUrl` + `estimatedAttachments` (no `total`/`statusUrl`); `deliver_email_batch` returns `pollUrl` + `total`. Always take `jobId` and call `get_job`.
 - **Extractor errors are plain text**: missing required JSON fields, wrong types, bad JSON, wrong `Content-Type`, or an oversized body produce Axum's plain-text `400`/`413`/`415`/`422` responses without the structured `error`/`hint` JSON envelope. Check the HTTP status and message text in that case.
 - **Template image assets cannot be uploaded through the Open API or MCP.** Workspace image upload/confirm endpoints are control-plane (console) only; reference existing `asset:<sha256>` or `builtin:...` assets (static inline `data:` is capped at 4 KiB in `sceneJson`). Dynamic per-render images go through `render/batch-token` → `tmp:...` reference plus `batchToken`.
 - **Email variables are not PDF variables.** Email-owned variables allow only `string | number | boolean | date | enum`; PDF templates allow `string | number | boolean | image | color | array`. Do not declare `image` or `array` email variables.
@@ -135,7 +135,7 @@ Tool failures return `isError: true` with structured JSON: `error`, `message`, `
 ## Where to go next
 
 - [pdfpost-api](../pdfpost-api/SKILL.md) — MCP connection, all 26 endpoints/tools, auth & scopes, errors & retries, limits & plans, request examples.
-- [pdfpost-pdf-templates](../pdfpost-pdf-templates/SKILL.md) — scene JSON v2, bind DSL, computed expressions, assets/images, validation & limits, example templates.
+- [pdfpost-pdf-templates](../pdfpost-pdf-templates/SKILL.md) — scene JSON v2, controlled Shopify Liquid bindings, computed expressions, assets/images, validation & limits, example templates.
 - [pdfpost-email-templates](../pdfpost-email-templates/SKILL.md) — email template JSON, merged schema, attachments, routing/delivery, limits, example payloads.
 - [glossary](references/glossary.md) — precise terminology and lifecycle states.
 - Console: `https://dash.pdfpost.app` (create API keys under Settings → API Keys). Public docs: `https://pdfpost.app/SKILL.md`, `https://pdfpost.app/llms-full.txt`.

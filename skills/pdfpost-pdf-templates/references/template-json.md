@@ -116,7 +116,7 @@ Number (all sides) or `{ "top"?, "right"?, "bottom"?, "left"? }`; scaled by `uni
 | `flex` | number \| null | `null` | Width weight (`<flex>fr`) when the element is a child of a **horizontal** `stack`; ignored elsewhere |
 | `bleedX` | boolean | `false` | Flow only, top-level elements: negative left/right padding by `marginLeft`/`marginRight` |
 | `bleedTop` | boolean | `false` | Flow only, top-level elements: negative top padding by `marginTop` |
-| `visible` | boolean \| bind string | `true` | Evaluated after binding; a falsy value removes the element from its parent array before layout. `null`, `false`, `0`, `NaN`, blank strings, `"false"`, `[]`, `{}` are falsy; the string `"0"` is truthy |
+| `visible` | boolean \| Liquid binding string | `true` | Evaluated after binding using `visible_truthy` (distinct from Liquid `{% if %}` truthiness — see [liquid-bindings.md](liquid-bindings.md#4-truthiness-three-distinct-rules-emptyblank-and-operators)); a falsy value removes the element before layout. `null`, `false`, `0`, `NaN`, blank strings, `"false"`, `[]`, `{}` are falsy; `"0"` is truthy |
 | `repeatOnPages` | boolean | `false` | Top-level page elements only; rendered on every page (see §6) |
 | `repeatLayer` | `"background" \| "foreground"` | `"background"` | Layer for repeating elements |
 | `id` | string | — | Editor identifier; accepted and ignored by the engine |
@@ -426,9 +426,11 @@ SKILL.md). No parent/child or duplicate conflicts (`path_prefix_conflict`). `ite
 ## 9. Rendering behaviors worth knowing
 
 - Text default color is `#1c1917`; default font size 12 pt; `lineHeight` 1.4.
-- `font`/`size`/`weight`/`color` and geometry can be whole-string bindings (`"{{accent}}"`,
-  `"{{w}}"`); static checks skip bind strings and runtime errors surface as `500 render_failed`
-  (or `400` for image protocol/format errors).
+- `font`/`size`/`weight`/`color` and geometry can be controlled Shopify Liquid bindings (any string
+  containing `{{` or `{%`, detected by `contains_template_syntax`); single output expressions like
+  `"{{ accent }}"` or `"{{ w }}"` preserve native JSON types. Static checks skip binding strings
+  after linting them and runtime errors surface as `500 render_failed` (or `400` for image
+  protocol/format errors).
 - In fixed/hybrid, `place` puts elements at `(x, y)` with box `(w, h)`; `rotate` rotates that box for
   `text`/`image`/`shape`/`table`/`typst`. A fixed/hybrid `stack` is placed at `(x, y)` via the flow
   renderer, so it ignores `rotate`/`bleedX`/`bleedTop`. In flow, only `image` rotates and `x/y` are ignored.
@@ -443,12 +445,12 @@ SKILL.md). No parent/child or duplicate conflicts (`path_prefix_conflict`). `ite
 
 ## 10. Sources
 
-- `architecture/13-pdf-generation-schema-validation-api-and-dataflow.md` §2.1, §2.5
+- `architecture/designs/pdf_template_engine.md` §2, §3, §5, §6
 - `architecture/apis/pdf_template.md` §4.2, §4.3, §7.2; `architecture/apis/open_api.md` §5
 - `architecture/models/pdf_template.md` §3.4
 - `pdfpost-pdf/src/schema/types.rs`, `pdfpost-pdf/src/schema/static_check.rs`, `pdfpost-pdf/src/schema/mod.rs`
 - `pdfpost-pdf/src/scene/model.rs`, `pdfpost-pdf/src/scene/resolve.rs`, `pdfpost-pdf/src/scene/assets.rs`, `pdfpost-pdf/src/scene/mod.rs`
-- `pdfpost-pdf/src/typst/scene.typ`, `pdfpost-pdf/src/fonts.rs`, `pdfpost-pdf/src/bind.rs`
+- `pdfpost-pdf/src/typst/scene.typ`, `pdfpost-pdf/src/fonts.rs`, `pdfpost-pdf/src/bind/**`
 - `pdfpost-api/src/pdf_templates/schema_codec.rs`, `pdfpost-api/src/templates.rs` (`derive_pagination_mode`), `pdfpost-api/src/library_seed.rs` (`derive_page_format`)
 - `pdfpost-api/assets/library/*/template.json` (official gold examples)
 - Verified against the real engine with the repository's validation harness (all four `examples/*.json`

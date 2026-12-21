@@ -8,9 +8,9 @@ catalog with a variable `default`.
 
 | File | Layout | Demonstrates |
 | --- | --- | --- |
-| [minimal-invoice.json](minimal-invoice.json) | A4 portrait `flow` | Smallest useful template: 10 variables, nested `seller.*`/`buyer.*` namespaces, enum, number with `number:2`, optional fields hidden with `visible`, `#if` absent, **no `computed`** (formulas are optional) |
-| [invoice-with-items-table.json](invoice-with-items-table.json) | A4 portrait `flow` | Full invoice: `bleedX`/`bleedTop` header band, parties, 7-column table with computed row `amount`, conditional discount/tax/totals, `number:N` formatting, `{{_index}}`, `default` filter, `#if` inside a cell, per-row discount percentage, computed totals (`subtotal`, `discountAmount`, `taxable`, `tax`, `total`, `itemCount`) |
-| [certificate-fixed-layout.json](certificate-fixed-layout.json) | A4 landscape `fixed` | Absolute `x/y/w/h` positioning, gradient page background, repeating background watermark (`repeatOnPages` + `repeatLayer`), shrink-to-fit recipient name, optional builtin seal image with variable `default`, conditional `visible` on seal and cert number, `TextRun[]` body content |
+| [minimal-invoice.json](minimal-invoice.json) | A4 portrait `flow` | Smallest useful template: 10 variables, nested `seller.*`/`buyer.*` namespaces, enum, number with `number:2`, optional fields hidden with `visible`, **no `computed`** (formulas are optional) |
+| [invoice-with-items-table.json](invoice-with-items-table.json) | A4 portrait `flow` | Full invoice: `bleedX`/`bleedTop` header band, parties, 7-column table with computed row `amount`, conditional discount/tax/totals, `number:N` formatting, `{{_index}}`, `default` filter, Liquid `{% if discountPct and discountPct != 0 %}` inside a cell, per-row discount percentage, computed totals (`subtotal`, `discountAmount`, `taxable`, `tax`, `total`, `itemCount`) |
+| [certificate-fixed-layout.json](certificate-fixed-layout.json) | A4 landscape `fixed` | Absolute `x/y/w/h` positioning, gradient page background, repeating background watermark (`repeatOnPages` + `repeatLayer`), shrink-to-fit recipient name, optional builtin seal image with variable `default`, Liquid `{% if ... != blank %}` optional clauses, conditional `visible` on seal, `TextRun[]` body content |
 | [hybrid-invoice-table.json](hybrid-invoice-table.json) | A4 portrait `fixed` → **hybrid** | Fixed page with one top-level `paginate: true` table: absolutely positioned logo/title/buyer text, multi-page table with repeated header, totals band positioned below the table (`y >= table.y + table.h`), header/footer repeated on every generated page, builtin logo default, row + root computed formulas |
 
 All four pass save-time Layer 1 validation with **zero warnings**, pass strict Layer 2 validation
@@ -86,15 +86,16 @@ Results (all passing):
 | `minimal-invoice.json` | 10 | 0 | pass | 1 page, 17,944 B | 1 page |
 | `invoice-with-items-table.json` | 15 | 0 | pass | 1 page, 29,394 B | 1 page |
 | `certificate-fixed-layout.json` | 9 | 0 | pass | 1 page, 17,480 B | 1 page |
-| `hybrid-invoice-table.json` | 8 | 0 | pass | 1 page (6 items), 28,482 B; **2 pages (60 items)**, 98,091 B | 1 page |
+| `hybrid-invoice-table.json` | 8 | 0 | pass | 1 page (6 items), 28,482 B; **2 pages (60 items)**, 97,118 B | 1 page |
 
-Additionally, 130+ edge-case assertions were executed against the engine to verify facts in the
-references — e.g. `maxLength > 1024` rejected (`invalid_max_length`), 1024-byte vs 1025-byte runtime
-strings, CJK byte cap, `variables` inside `layout` overwritten, `layout.computed` removed,
-`#if` depth 9 rejected, filter outputs (`number`, `default`, `upper`), truthiness table, computed
+Additionally, edge-case assertions were executed against the engine (`pdfpost-pdf` `cf975bb`) to
+verify facts in the references — e.g. `maxLength > 1024` rejected (`invalid_max_length`), 1024-byte
+vs 1025-byte runtime strings, CJK byte cap, `variables` inside `layout` overwritten,
+`layout.computed` removed, Liquid Tier 1 + Tier 2 tags and 33 built-in filters (`!= blank` for
+optional strings and `!= 0` for numeric zero guards), `visible` vs Liquid truthiness, computed
 cycles/collisions/targets/length, `type: "typst"` rejection, hybrid multi-page + page cap, table
 column-width behavior, `builtin:`/`https:` render failures, `visible`/empty-`src` pruning, and
-1 KiB bound-string failure. All 137 total checks passed.
+1 KiB bound-string failure.
 
 Not verified here: HTTP-layer behavior (auth, DB state, rate limiters, R2 upload), which was verified
 by reading `pdfpost-api` source and the API contract docs; and exact pixel/visual layout (the harness

@@ -144,16 +144,17 @@ Consequences and rules:
   never concatenates strings: `"1" + "2"` → `3`; `"a" + "b"` → `0` (both coerce to 0).
 - `/` by zero (or `-0`, or a value coercing to 0) returns `0`, never an error.
 - Every numeric result is normalized: `NaN`, `±Infinity`, and `-0.0` become `0.0`. Numeric literals
-  are stored as `f64`; integers display without a decimal point (see [bind-dsl.md](bind-dsl.md)).
+  are stored as `f64`; integers display without a decimal point (see [liquid-bindings.md](liquid-bindings.md)).
 - `==` / `!=`:
   - numbers compare by numeric value (`1 == 1.0` is `true`);
   - otherwise JSON structural equality (`"1" == 1` is `false`; `null == null` is `true`; arrays/objects
     compare deeply; `false == 0` is `false`).
 - `<`, `<=`, `>`, `>=`: both sides coerced with `to_num`, compared as numbers. Thus
   `"10" < "9"` is `false` (numeric 9 < 10) and `true > 0` is `true`.
-- `&&` / `||`: evaluate the left side first; short-circuit; return a **boolean** (`truthy` rules
-  from [bind-dsl.md](bind-dsl.md): `null`, `false`, `0`, `NaN`, blank/`"false"` strings, `[]`, `{}`
-  are false).
+- `&&` / `||`: evaluate the left side first; short-circuit; return a **boolean** using `expr.rs`'s
+  own independent local `truthy` (decoupled from Liquid's `liquid_truthy`: `null`, `false`, `0`,
+  `NaN`/non-finite, blank/`"false"` strings, `[]`, `{}` are false; everything else is true). See the
+  three-way truthiness comparison in [liquid-bindings.md](liquid-bindings.md#4-truthiness-three-distinct-rules-emptyblank-and-operators).
 - `!x`: boolean negation of `truthy(x)`.
 - Unary `-x`: numeric negation of `to_num(x)`.
 - `cond ? a : b`: evaluates `cond`, then only the chosen branch; branches may return any type
@@ -234,8 +235,9 @@ Notes:
 }
 ```
 
-- `hasItems` / `isLargeOrder` are booleans that bindings can use in `visible` or `{{#if}}`, avoiding
-  unsupported comparisons in bind.
+- `hasItems` / `isLargeOrder` are booleans that templates can use cleanly in `visible` or
+  `{% if hasItems %}` (remember Liquid's `and`/`or` are right-associative with no parentheses, so
+  complex compound conditions belong in `computed`).
 - `rowNo: "_index"` writes the 1-based index into each row (bind `{{rowNo}}` works too; `{{_index}}`
   remains available directly in cells).
 - `label: "'INV'"` shows that string literals are allowed as computed values (no concatenation).
@@ -260,29 +262,30 @@ resource timeouts.
 Common authoring mistakes:
 
 - Using `=` instead of `==` (`if taxEnabled = true`) → syntax error.
-- Using `&&`/`||` in a `{{#if}}` binding → bind does not support them; put the boolean in `computed`.
+- Using parentheses or expecting `and` to bind tighter than `or` in Liquid `{% if %}` → put complex
+  compound logic in a `computed` boolean and bind `{% if flag %}`.
 - Assuming `+` concatenates strings → it coerces both sides to numbers. There is no string
-  concatenation in formulas; do text composition in bindings or as separate fields.
+  concatenation in formulas; do text composition in Liquid bindings or as separate fields.
 - Referencing `tax-rate` (hyphen) → parsed as subtraction. Rename to `taxRate`/`tax_rate`.
 - Using `sum(items, amount)` in a **row** formula for `items` → `items` is not in scope during its
   own row evaluation (returns 0). Aggregate in `root`.
 - Trying to write to an input field name (`subtotal` declared as an input) → collision error; computed
   cannot overwrite raw inputs.
 - Expecting `round(x, 2)` to produce a formatted string in a text binding: use
-  `{{x | number:2}}`.
-- Expecting `count(items)` to be usable in `{{#if}}`: bind cannot call functions; make
-  `"hasItems": "count(items) > 0"` and bind `{{#if hasItems}}`.
+  `{{ x | number: 2 }}`.
+- Expecting `count(items)` to be usable as a function call inside Liquid tags: Liquid supports
+  `items.size` / `items | size`, or compute `"hasItems": "count(items) > 0"` in `computed`.
 
 ## 10. Sources
 
-- `pdfpost-pdf/src/expr.rs` (lexer, parser, precedence, AST depth/nodes, builtins, topo sort, eval,
-  computed-spec validation, unit tests for topological order, cycles, division by zero, numeric
-  equality)
-- `pdfpost-pdf/src/bind.rs` (`truthy`, `display`, `to_num` behavior is in `expr.rs`)
+- `pdfpost-pdf/src/expr.rs` (lexer, parser, precedence, independent local `truthy`, AST depth/nodes,
+  builtins, topo sort, eval, computed-spec validation, unit tests for topological order, cycles,
+  division by zero, numeric equality)
+- `pdfpost-pdf/src/json_path.rs` (`LayeredScope` zero-copy row + root lookup)
 - `pdfpost-pdf/src/schema/compile.rs` (`array_item_field_names`, collision checks)
 - `pdfpost-pdf/src/schema/mod.rs` (template-definition validation wiring computed into declared
   paths/roots and static result)
 - `pdfpost-pdf/src/service.rs` (`CompiledComputed::apply` in the render pipeline)
-- `architecture/13-pdf-generation-schema-validation-api-and-dataflow.md` §2.3
+- `architecture/designs/pdf_template_engine.md` §4
 - Verified against the real engine: cycle/collision/target/length rejection and evaluation runs were
   executed; exact numeric outputs are covered by `expr.rs` unit tests.

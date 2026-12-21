@@ -47,7 +47,7 @@ ref counting + asset existence, but does not render or fetch remote images.
 | Validation errors returned | ≤ 50 field errors / static issues | `pdfpost-pdf/src/schema/mod.rs` `MAX_VALIDATION_ERRORS` |
 | **Effective API JSON body limit** | **≤ 2 MiB (2,097,152 bytes)** — Axum default `DefaultBodyLimit` is not overridden in `pdfpost-api`; larger bodies are rejected at the HTTP layer (413, Axum rejection, likely not the app error envelope) | Axum 0.8 `axum-core` `DEFAULT_LIMIT = 2_097_152` (`ext_traits/request.rs:319`); no `DefaultBodyLimit`/body-limit layer in `pdfpost-api/src/lib.rs`; AGENTS.md §4.7 |
 | MCP request body | default 36 MiB (`PDFPOST_MCP_MAX_BODY_BYTES`, 1 KiB..64 MiB) — but MCP forwards to the API, so the ~2 MiB API body limit still applies to template create/update payloads | `pdfpost-mcp/src/lib/config.ts` |
-| Sync/batch request body (documented, not currently in force at the API) | ≤ 8 MiB sync / ≤ 32 MiB batch are documented contract limits and **32 MiB is the worker/R2 stored-payload read cap** (`StoredBatchPayload`); the un-overridden 2 MiB Axum JSON limit binds first on actual HTTP requests — do not send > 2 MiB in one request | `architecture/13` §3.2; `architecture/designs/pdf_render_jobs.md`; `pdfpost-worker`; AGENTS.md §4.7 |
+| Sync/batch request body (documented worker/R2 cap vs effective API limit) | ≤ 8 MiB sync / ≤ 32 MiB batch are documented contract limits and **32 MiB is the worker/R2 stored-payload read cap** (`StoredBatchPayload`); the un-overridden 2 MiB Axum JSON limit binds first on actual HTTP requests — do not send > 2 MiB in one request | `architecture/designs/pdf_render_jobs.md`; `pdfpost-worker`; AGENTS.md §4.7 |
 
 > **Practical payload budget:** the HTTP body limit (2 MiB) and the assembled-scene limit (2 MiB) are
 > separate checks, and the request body also carries `sampleData` (≤ 512 KiB), `changelog`, and JSON
@@ -94,15 +94,19 @@ ref counting + asset existence, but does not render or fetch remote images.
 | `maxLength` | **1..=1024** (Unicode chars at runtime) | `schema/mod.rs` `MAX_STRING_LENGTH_CAP`; `schema/compile.rs` |
 | `itemMaxLength` | 1..=1024 | `schema/compile.rs` |
 | Runtime string hard cap | **1024 UTF-8 bytes** regardless of `maxLength` | `schema/runtime.rs` `s.len() > MAX_STRING_LENGTH_CAP` |
-| Image string length | ≤ 512 KiB (`524,288` bytes) per image reference | `schema/mod.rs` `MAX_IMAGE_STRING_BYTES`; `bind.rs` `MAX_BOUND_IMAGE_STRING_BYTES` |
+| Image string length | ≤ 512 KiB (`524,288` bytes) per image reference | `schema/mod.rs` `MAX_IMAGE_STRING_BYTES`; `bind/mod.rs` `MAX_BOUND_IMAGE_STRING_BYTES` |
 
-### 2.4 Bind and computed limits
+### 2.4 Liquid binding and computed limits
 
 | Limit | Value | Source |
 | --- | --- | --- |
-| `#if` nesting depth | ≤ 8 | `bind.rs` `MAX_IF_DEPTH` |
-| Bound non-image string | ≤ 1024 UTF-8 bytes (at render) | `bind.rs` `MAX_BOUND_STRING_BYTES` |
-| Bound image `src` string | ≤ 512 KiB (at render) | `bind.rs` `MAX_BOUND_IMAGE_STRING_BYTES` |
+| Block nesting depth (`if`/`unless`/`case`/`for`) | ≤ 8 | `bind/parser.rs` `MAX_BLOCK_DEPTH` |
+| Cumulative `for` loop steps | ≤ 500 | `bind/eval.rs` `MAX_LOOP_STEPS` |
+| `for` integer range length `(start..end)` | ≤ 100 | `bind/eval.rs` `MAX_RANGE_LEN` |
+| Cumulative `assign` statements | ≤ 32 | `bind/eval.rs` `MAX_ASSIGNS` |
+| `split` filter elements | ≤ 1,024 | `bind/filters.rs` `MAX_SPLIT_ITEMS` |
+| Bound non-image string | ≤ 1,024 UTF-8 bytes (at render) | `bind/mod.rs` `MAX_BOUND_STRING_BYTES` |
+| Bound image `src` string | ≤ 512 KiB (at render) | `bind/mod.rs` `MAX_BOUND_IMAGE_STRING_BYTES` |
 | Computed formulas total | ≤ 100 | `expr.rs` `MAX_FORMULAS` |
 | Formula length | ≤ 512 chars | `expr.rs` `MAX_FORMULA_LEN` |
 | AST nesting depth | ≤ 16 (flat same-precedence chains excluded) | `expr.rs` `MAX_AST_DEPTH` |
@@ -141,7 +145,7 @@ ref counting + asset existence, but does not render or fetch remote images.
 
 Other workspace/account limits: `max_active_api_keys = 50`, `max_mail_routing_rules = 50`,
 `max_workspaces_per_user = 10`, `max_owned_free_workspaces = 1`. Current plans are only `free`,
-`pro`, `business` (some MCP descriptions mention "Scale 1,000+"; not defined in `plans.toml`).
+`pro`, and `business` (`plans.toml`).
 Free plan hitting the template cap → `403 template_quota_exceeded` with `maxPdfTemplates` and
 `upgradeUrl`. Template preview is 30/h/ws; console version-diff is 60 rpm/ws; workspace RPM applies
 to all `/api/v1/*` endpoints (429 `rate_limit_exceeded` with `retryAfterSecs`, `limitRpm`, `Retry-After`).
@@ -196,7 +200,7 @@ to all `/api/v1/*` endpoints (429 `rate_limit_exceeded` with `retryAfterSecs`, `
 | `invalid_table_columns` | Table `columns` missing, empty, or > 50 |
 | `invalid_element_type` | Element `type` not in `text, image, shape, table, stack` (and not `typst`) |
 | `inline_image_too_large` | Static `data:image/...` > 4 KiB in scene |
-| `invalid_bind_syntax` | Bad path, unknown filter, unclosed `{{`, unbalanced/too-deep `#if` |
+| `invalid_bind_syntax` | Unclosed `{{`/`{%`/`{% comment %}`, forbidden or unknown Liquid tag, unknown filter or bad args, parentheses outside `for` range, reserved-name assignment, `break`/`continue` outside loop, block depth > 8 |
 | `invalid_image_ref` | Static scene `src`/background: `asset:` not 64 lowercase hex, or static `tmp:` (bad variable `default` image refs surface as `invalid_default` instead) |
 | `typst_inline_forbidden` | (returned as `400 typst_inline_forbidden`, not in `errors[]`) `kind: typst` or a `type: "typst"` element, or `layout.kind: "typst"` |
 
@@ -290,8 +294,8 @@ The error table below covers application-level errors returned after the handler
 | Save `422` `errors[].code: dynamic_object_forbidden` | `variables.x.type: "object"` | Declare static dot-path leaves (`x.a`, `x.b`) or `itemFields` |
 | Save `422` `path_prefix_conflict` | `consignee` and `consignee.name` both declared | Keep only leaf paths |
 | Save `422` `missing_array_item_schema` | `type: "array"` without `itemFields`/`itemType` | Add one |
-| Save `422` `invalid_max_length` | `maxLength` > 1024 (e.g. 20000 copied from old docs) | Use ≤ 1024; split long text into multiple variables |
-| Save `422` `invalid_bind_syntax` | `{{#if a > 0}}`, unknown filter, unclosed `{{`, > 8 nested #if, literal `{{` in prose | Move comparisons to `computed`; use allowed filters; avoid literal `{{` |
+| Save `422` `invalid_max_length` | `maxLength` / `itemMaxLength` > 1024 | Use ≤ 1024; split long text into multiple variables |
+| Save `422` `invalid_bind_syntax` | Forbidden/unknown Liquid tag, unknown filter or wrong args, unclosed `{{`/`{%`/comment, parentheses outside `for` range, block depth > 8, reserved-name assignment, literal `{{`/`{%` in prose | Use only allowlisted Liquid tags and the 33 built-in filters; see [liquid-bindings.md](liquid-bindings.md) |
 | Save `422` `invalid_formula` | Syntax error, unknown function, > 512 chars, > depth/nodes, cycle, hyphenated names | Fix formula; check topo order; rename to camelCase/snake_case |
 | Save `422` `computed_field_collision` | Root computed name equals input variable or namespace | Rename output |
 | Save `422` `multiple_paginating_tables` | Two `paginate: true` tables on one fixed page | Use `layout: "flow"` or set one `paginate: false` |
@@ -311,34 +315,34 @@ The error table below covers application-level errors returned after the handler
 | `409`/`404` on publish/enable/delete via API | Console-only endpoints | Ask a human to perform it in the console |
 | HTTP `413` (plain rejection, no app error envelope) on template save | Request body exceeds Axum's default 2 MiB limit | Trim `layout`/`variables`/`computed`/`sampleData`; split content or move images to `builtin:`/`asset:`; target body ≤ 1.9 MiB |
 
-## 7. Doc-vs-code discrepancies (follow code)
+## 7. Runtime vs save-time nuances
 
-Older architecture text disagrees with the current implementation in these places; this skill follows
-the code (and verified engine behavior):
+Current engine and API enforcement details that are easy to miss:
 
-| Old/doc claim | Current truth | Evidence |
+| Area | Current behavior | Evidence |
 | --- | --- | --- |
-| `maxLength` allowed `1..=20000`; default hard cap 20,000 chars (`architecture/13` §2.2, §3.2) | `maxLength` / `itemMaxLength` are **1..=1024**; runtime rejects strings > **1024 bytes** even without `maxLength` | `schema/mod.rs:36`, `compile.rs:165-173`, `runtime.rs:224-231`; executed in validation harness |
-| Free plan max **3** PDF templates (`architecture/13` §3.4, `pdf_template.md` §9, models) | Free **10**; Pro/Business unlimited | `pdfpost-api/config/plans.toml:26`; `workspace_templates.rs:106` |
-| Margins `<= 0.4 × dimension` is a save-time (`422`) rule | Not statically checked; **clamped at render** | `static_check.rs` (no margin check); `scene/resolve.rs:525-544`; harness |
-| Table numeric column width > 0 enforced at save | Not statically checked; fails at **render** (`500 render_failed`) | `static_check.rs:320-339`; `scene/resolve.rs:175-180`; harness |
-| Malformed `builtin:` refs rejected at save by strict regex | Static check ignores invalid `builtin:`; fails at render (`400 asset_invalid_format`) | `static_check.rs:444-463`; harness |
-| `paragraphSpacing ∈ [0,5]` etc. as save-time constraints | Clamped at render; not statically checked | `scene/resolve.rs:349-350`; harness |
-| `max_pdf_templates` "Scale 1,000+"; Scale plan in some MCP descriptions | `plans.toml` defines only `free`, `pro`, `business` | `plans.toml` |
-| `POST /api/v1/validate` response fields listed in `pdf_template.md` §7.3 omit `tempAssets` | Code returns `tempAssets: <count>` too | `data_plane.rs:1193-1205` |
-| Sync body ≤ 8 MiB / batch body ≤ 32 MiB (`architecture/13` §3.2) | Documented contract limits: 32 MiB is the worker/R2 stored-payload read cap only, and the **effective API request body limit is Axum's default 2 MiB** (not overridden): >2 MiB is rejected at the HTTP layer (413). Keep template payloads + `sampleData` well under 2 MiB in total; MCP's 36 MiB acceptance does not raise the upstream API limit | Axum `axum-core-0.5.6/src/ext_traits/request.rs:319`; no body-limit layer in `pdfpost-api/src/lib.rs`; `pdfpost-mcp/src/lib/config.ts`; AGENTS.md §4.7 |
-| Console preview PDF page limit not documented separately | Console `format: "pdf"` preview also uses `max_preview_pages` (30) as the output cap | `versions.rs:1905-1917` |
-| `layout` described as containing variables/computed in some summaries | API splits them; assembled definition merges siblings and **removes** `layout.computed` | `schema_codec.rs:139-231`; harness |
+| String `maxLength` & runtime cap | `maxLength` / `itemMaxLength` are **1..=1024**; runtime rejects strings > **1024 UTF-8 bytes** even without `maxLength` | `schema/mod.rs`, `compile.rs`, `runtime.rs` |
+| Free plan PDF template cap | Free **10**; Pro/Business unlimited | `pdfpost-api/config/plans.toml`; `workspace_templates.rs` |
+| Margins `<= 0.4 × dimension` | Not statically checked; **clamped at render** | `static_check.rs`; `scene/resolve.rs` |
+| Table numeric column width > 0 | Not statically checked; fails at **render** (`500 render_failed`) | `static_check.rs`; `scene/resolve.rs` |
+| Malformed `builtin:` refs | Not caught at save time; fails at render (`400 asset_invalid_format` / `400 asset_not_found`) | `static_check.rs` |
+| `paragraphSpacing` / `minSize` | Clamped at render; not statically checked | `scene/resolve.rs` |
+| Plans defined in `plans.toml` | Only `free`, `pro`, and `business` exist | `plans.toml` |
+| `POST /api/v1/validate` response | Includes `tempAssets: <count>` alongside `recordCount`, `remoteImages`, `unknownFields` | `data_plane.rs` |
+| API request body limit | 32 MiB is the worker/R2 stored-payload read cap only, and the **effective API request body limit is Axum's default 2 MiB** (not overridden): >2 MiB is rejected at the HTTP layer (413). Keep template payloads + `sampleData` well under 2 MiB in total; MCP's 36 MiB acceptance does not raise the upstream API limit | `axum-core` `DEFAULT_LIMIT = 2_097_152`; `pdfpost-api/src/lib.rs`; `pdfpost-mcp/src/lib/config.ts` |
+| Console preview PDF page limit | Console `format: "pdf"` preview also uses `max_preview_pages` (30) as the output cap | `versions.rs` |
+| API payload assembly | `layout` holds `{unit, page, fonts, pages}`; `variables` and `computed` are sibling fields; `assemble_scene_v2_json` removes any nested `layout.computed` | `schema_codec.rs` |
 
 ## 8. Sources
 
 - `pdfpost-pdf/src/schema/{mod.rs,types.rs,compile.rs,runtime.rs,static_check.rs,export.rs}`
-- `pdfpost-pdf/src/{expr.rs,bind.rs,assets.rs,service.rs,engine.rs,error.rs,fonts.rs}`
+- `pdfpost-pdf/src/bind/{mod.rs,lexer.rs,parser.rs,filters.rs,eval.rs,lint.rs,tests.rs}`
+- `pdfpost-pdf/src/{expr.rs,assets.rs,service.rs,engine.rs,error.rs,fonts.rs}`
 - `pdfpost-pdf/src/scene/{mod.rs,model.rs,resolve.rs,assets.rs}`
 - `pdfpost-pdf/tests/engine_and_schema_tests.rs`
 - `pdfpost-api/src/pdf_templates/{schema_codec.rs,versions.rs,data_plane.rs,public_plane.rs,render_batch_tokens.rs,library.rs,asset_resolver.rs,workspace_templates.rs}`
 - `pdfpost-api/src/{templates.rs,template_assets.rs,library_seed.rs,error.rs,config.rs,lib.rs}`
 - `pdfpost-api/config/plans.toml`; `pdfpost-mcp/src/lib/config.ts`, `pdfpost-mcp/src/lib/mcp/tools/*.ts`
 - `pdfpost-worker/src/{batch_render.rs,email_deliver.rs}`
-- `architecture/13-pdf-generation-schema-validation-api-and-dataflow.md`; `architecture/apis/{pdf_template,open_api}.md`; `architecture/designs/pdf_render_jobs.md`
-- Executed engine checks: see `examples/README.md` (137 assertions including examples and edge cases)
+- `architecture/designs/pdf_template_engine.md`; `architecture/apis/{pdf_template,open_api}.md`; `architecture/designs/pdf_render_jobs.md`
+- Executed engine checks: see `examples/README.md`

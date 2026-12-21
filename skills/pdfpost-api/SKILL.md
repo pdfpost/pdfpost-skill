@@ -7,7 +7,7 @@ description: Call the PDFPost Open API (/api/v1) and hosted MCP server (26 endpo
 
 This is the operational skill for PDFPost's **Open API** (`https://api.pdfpost.app/api/v1`, 26 endpoints) and **hosted MCP server** (`https://mcp.pdfpost.app/api/mcp`, the same 26 capabilities as tools). Both are authenticated with one `ppk_...` API key and enforce the same scopes, plan gates, quotas, and limits.
 
-- Authoring a **PDF template's scene JSON** (`layout`, elements, variables, computed, bind DSL, assets)? Read [pdfpost-pdf-templates](../pdfpost-pdf-templates/SKILL.md).
+- Authoring a **PDF template's scene JSON** (`layout`, elements, variables, computed, controlled Liquid bindings, assets)? Read [pdfpost-pdf-templates](../pdfpost-pdf-templates/SKILL.md).
 - Authoring **email content, merged variables, attachments, or routing**? Read [pdfpost-email-templates](../pdfpost-email-templates/SKILL.md).
 - New to PDFPost and unsure which skill to load? Start at [pdfpost](../pdfpost/SKILL.md).
 
@@ -252,5 +252,5 @@ Full code matrix, billed/retryable classification, idempotency semantics, and pl
 ## Related skills
 
 - [pdfpost](../pdfpost/SKILL.md) — entry point, system model, lifecycle, and hard rules.
-- [pdfpost-pdf-templates](../pdfpost-pdf-templates/SKILL.md) — scene JSON v2 layout, bind DSL, computed formulas, images/assets, validation limits.
+- [pdfpost-pdf-templates](../pdfpost-pdf-templates/SKILL.md) — scene JSON v2 layout, controlled Shopify Liquid bindings, computed formulas, images/assets, validation limits.
 - [pdfpost-email-templates](../pdfpost-email-templates/SKILL.md) — email template JSON, merged schema, attachments, routing/channels, delivery receipts.

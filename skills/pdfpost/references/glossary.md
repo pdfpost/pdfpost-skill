@@ -6,7 +6,7 @@ When to read this: you are unsure what a PDFPost term, status, identifier, or li
 
 | Term | Meaning |
 | --- | --- |
-| **Workspace** | The tenant boundary. Templates, jobs, mail channels, routing rules, API keys, quota, and logs all belong to one workspace. Old docs may call it "team" or "space". |
+| **Workspace** | The tenant boundary. Templates, jobs, mail channels, routing rules, API keys, quota, and logs all belong to one workspace. |
 | **Plan** | `free`, `pro`, or `business`. Entitlements (monthly PDF/email quota, batch size, RPM, template caps, log retention, email delivery, mail channels, custom domain) come from `pdfpost-api/config/plans.toml`. |
 | **Quota** | Monthly counters for successful renders (`pdf`) and deliveries (`email`). Reserved at submission and charged only when the operation succeeds; validation/preview and failed/synchronous-rejected work do not consume quota. A later hard bounce does not refund a delivered email. |
 | **API key** | Secret `ppk_` + 43 base64url characters (47 total). Created/revoked in the console; shown once. Sent as `Authorization: Bearer ppk_...`; MCP also accepts `X-PDFPost-API-Key`. |
@@ -39,7 +39,7 @@ When to read this: you are unsure what a PDFPost term, status, identifier, or li
 | **PDF `variables`** | Declared input schema. Types: `string`, `number`, `boolean`, `image`, `color`, `array` (no dynamic `object`). Supports constraints such as `required`, `default`, `maxLength`, `min`/`max`, `enum`, `minItems`/`maxItems`, `itemFields`, `itemType`, `itemMaxLength`, `itemEnum`. Dotted keys declare nested namespaces. |
 | **Email `variables`** | Email-owned variables use a smaller type set: `string`, `number`, `boolean`, `date`, `enum` (no `image`, `array`, or `object`). Combined with attachment PDF variables into the merged `inputSchema`. |
 | **`computed`** | Calculated fields with `row` (per array item) and `root` (document-level) scopes. Formulas are pure expressions over declared variables/computed fields. |
-| **Bind DSL** | The `{{...}}` string syntax used in layout strings to display variables, computed values, and row fields, with conditional segments (`{{#if expr}}...{{else}}...{{/if}}`) and filters (`default`, `upper`, `lower`, `trim`, `number`). There are **no loops**: repeated content comes from table rows (`table.data` + row-scoped `cell` templates), not from bind syntax. Static validation checks references. |
+| **Controlled Liquid bindings** | The controlled Shopify Liquid subset (Tier 1 + Tier 2, `pdfpost-pdf/src/bind/`) used in Scene JSON v2 strings and `POST /api/v1/render/batch` `filenameRule`. Supports `{{ expr \| filter }}`, whitespace control (`{{- -}}`, `{%- -%}`), comments (`{% comment %}`, `{% # ... %}`), `if`/`elsif`/`else`/`unless`/`case`/`when`, `assign`, bounded `for`/`break`/`continue`/`forloop.*`, `empty`/`blank`, right-associative `and`/`or`, and 33 built-in filters. Limits: `MAX_BLOCK_DEPTH = 8`, `MAX_LOOP_STEPS = 500`, `MAX_RANGE_LEN = 100`, `MAX_ASSIGNS = 32`, `MAX_SPLIT_ITEMS = 1024`, 1,024-byte non-image / 512 KiB image bound strings. Static validation checks syntax and variable scope. |
 | **Element** | A node in a page: `text`, `image`, `shape`, `table`, `stack` (and `typst`, which workspace templates reject). A page declares `layout: "flow"` or `"fixed"`; a fixed page with one paginating table resolves to hybrid (`paginationMode` is `flow`, `fixed`, or `hybrid`). |
 | **`builtin:`** | Reference to a bundled official asset (e.g. `builtin:common/logo.svg`). Allowed for template-owned images (static elements and variable defaults). |
 | **`asset:`** | Reference to a workspace-uploaded asset by SHA-256 hash (`asset:<sha256>`). Allowed for template-owned images; the asset must exist in the workspace pool and not be deleted. |
@@ -63,7 +63,3 @@ When to read this: you are unsure what a PDFPost term, status, identifier, or li
 | **`Idempotency-Key`** | Optional header (and MCP `idempotencyKey`): replays the original result for 24 h when the same key and payload are reused. A mismatched payload returns `409 idempotency_key_payload_mismatch`; never reuse a key for different work. |
 | **`X-Idempotent-Replay`** | Response/result flag indicating the result came from an idempotent replay. |
 | **Template logs** | Audit records for a template (`GET .../logs`), ≤ 100 rows per request, clipped to plan retention; email logs mask recipient addresses (`a***@example.com`). |
-
-## Plan names in old docs
-
-Older documents may mention `Scale` or `Enterprise` tiers. `plans.toml` currently defines only `free`, `pro`, and `business`; do not promise other tiers.

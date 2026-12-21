@@ -196,12 +196,18 @@ Every property, default, enum, and rendering behavior: [references/template-json
 - **Biting limits**: `maxLength` 1..=1024 and runtime strings are also capped at **1024 bytes** (a 400-char CJK
   string of 1200 bytes fails even with `maxLength: 1024`); `label` ≤ 64; `description` ≤ 240; `enum` ≤ 100;
   `minItems`/`maxItems` ≤ 500; `itemMaxLength` ≤ 1024; ≤ 200 vars.
-- **Bindings** `{{...}}`: path with optional `!` and filters `default:"x"`, `upper`, `lower`, `trim`, `number:N`
-  (N clamped 0..=8; thousands separators; non-numeric passes through). `{{#if expr}}...{{else}}...{{/if}}` nests
-  ≤ 8; `expr` is a single path (+ `!`/filters), **not** a general boolean expression. `_index` exists only in table
-  rows. Exactly one `{{expr}}` preserves native JSON type; anything else concatenates as text. Bound non-image
-  strings are capped at **1024 bytes** at render; image `src` bindings allow up to **512 KiB**. Undeclared bind
-  variables are non-blocking `warnings[]` at save time.
+- **Bindings (controlled Shopify Liquid, Tier 1 + Tier 2)**: any string containing `{{` or `{%` runs through
+  `pdfpost-pdf/src/bind/`. Supports `{{ expr | filter }}`, whitespace control (`{{- -}}`, `{%- -%}`), comments
+  (`{% comment %}...{% endcomment %}`, `{% # ... %}`), Tier 1 `if`/`elsif`/`else`/`unless`/`case`/`when`, Tier 2
+  `assign`, bounded `for`/`break`/`continue`/`forloop.*`, `empty`/`blank`, right-associative `and`/`or`, and
+  **33 built-in filters** (`default`, `upcase`, `downcase`, `capitalize`, `strip`, `lstrip`, `rstrip`, `replace`,
+  `remove`, `append`, `prepend`, `truncate`, `slice`, `split`, `round`, `floor`, `ceil`, `abs`, `plus`, `minus`,
+  `times`, `divided_by`, `modulo`, `number`, `join`, `size`, `first`, `last`, `map`, `compact`, `sort`, `reverse`,
+  `date`). Strict tag allowlist (no `include`/`render`/`capture`/`raw`/`liquid`/`echo`); no parentheses outside
+  `(start..end)` ranges. `_index` exists only in table rows. A lone `{{ expr }}` preserves native JSON type;
+  anything else renders a string. Non-image bound strings are capped at **1024 bytes**; image `src` bindings allow
+  **512 KiB**. Limits: `MAX_BLOCK_DEPTH = 8`, `MAX_LOOP_STEPS = 500`, `MAX_RANGE_LEN = 100`, `MAX_ASSIGNS = 32`,
+  `MAX_SPLIT_ITEMS = 1024`. Undeclared variables are non-blocking `warnings[]` at save time.
 - **Computed**: `{ "row": { "<arrayVar>": { "<field>": "expr" } }, "root": { "<field>": "expr" } }`. Row targets
   must be declared `array` variables with `itemFields`; row/root output names cannot collide with raw input names.
   Row formulas see the current row, root variables, and `_index` (1-based); the target array itself is not in scope
@@ -210,7 +216,7 @@ Every property, default, enum, and rendering behavior: [references/template-json
   `+ - * /` are numeric only (`+` never concatenates strings); `/0` → `0`; `NaN`/`Infinity`/`-0` → `0`. Limits:
   ≤ 100 formulas, ≤ 512 chars each, AST depth ≤ 16, nodes ≤ 256.
 
-Details: [references/bind-dsl.md](references/bind-dsl.md), [references/expressions.md](references/expressions.md).
+Details: [references/liquid-bindings.md](references/liquid-bindings.md), [references/expressions.md](references/expressions.md).
 
 ## Image and asset policy
 
@@ -265,7 +271,7 @@ Full limits, error codes, causes, and fixes: [references/validation-and-limits.m
 1. **Shape**: `schemaVersion: 2`; `layout` has `unit`, `page`, `fonts`, `pages`; `variables` and `computed` are siblings; `pages` is 1..=50.
 2. **Pages**: each has `elements`; fixed pages use `x/y/w/h`; a fixed page has at most one `paginate: true` table; flow pages do not rely on `x/y`.
 3. **Variables**: types among the 6; dotted keys valid and non-conflicting; each array has exactly one of `itemFields`/`itemType`; `maxLength` ≤ 1024 and default strings ≤ 1024 bytes; `default` satisfies its own constraints; labels/descriptions within limits.
-4. **Bindings**: every `{{path}}` root exists in `variables` or `computed` (or `_index` in a table row); filters only `default|upper|lower|trim|number`; `#if`/`else`/`/if` balanced and ≤ 8 deep; rendered text per string ≤ 1024 bytes; `cell` templates only use row fields/root.
+4. **Bindings**: every `{{ ... }}` / `{% ... %}` path root exists in `variables`, `computed`, `assign`, or `for` (or `_index` / `value` / in-loop `forloop`); use only the 33 built-in filters and allowlisted Liquid tags; block nesting ≤ 8 and loop steps ≤ 500; guard optional strings with `!= blank` and numeric zeroes with `!= 0`; rendered non-image strings ≤ 1024 bytes; `cell` templates use row/root scope.
 5. **Computed**: row targets are `itemFields` arrays; no output/input name collisions; formulas ≤ 512 chars, acyclic, only the 7 builtins and allowed operators; no hyphenated identifiers.
 6. **Elements**: only `text|image|shape|table|stack`; enums/ranges valid; tables have 1..=50 columns and positive widths; images resolved (`builtin:` path valid or real `asset:`).
 7. **Data**: `sampleData` matches `inputSchema` (types, required, min/max, minItems/maxItems, enum, color, image policy); `items` respects `minItems`/`maxItems`.
@@ -279,25 +285,28 @@ Full limits, error codes, causes, and fixes: [references/validation-and-limits.m
 - **`list_pdf_templates` hides unlaunched templates** unless `status=all`; **`get_pdf_template` shows the active
   schema once launched**, not your draft.
 - **Undeclared bind variables only warn**; they render as empty/null strings or pruned images/elements. Check
-  `warnings[]` and preview. **`maxLength` and the runtime string cap are 1024**, not 20,000 (architecture/13 stale).
-- **`visible` truthiness**: `null`, `false`, `0`, `NaN`, blank strings, `"false"`, `[]`, `{}` are falsy; the string
-  `"0"` is truthy. **`""` for a required string is accepted** (present); `""` for other types means missing.
-- **`columns[].cell` is bound per row, not at page level**; don't put `{{_index}}` or row fields in `header`/`data`.
+  `warnings[]` and preview. **`maxLength` and the runtime string cap are 1024** (UTF-8 bytes for runtime strings).
+- **Three distinct truthiness rules**: in Liquid tags (`{% if %}`), **only `null`/`nil` and `false` are falsy**
+  (`""` and `0` are truthy — use `!= blank` and `!= 0`). Element `visible` uses `visible_truthy` (`null`, `false`,
+  `0`, `NaN`, blank strings, `"false"`, `[]`, `{}` are falsy; `"0"` is truthy). `computed` uses its own independent
+  local `truthy`. `""` for a required `string` is accepted (present); `""` for other types means missing.
+- **`columns[].cell` is bound per row, not at page level**; don't put `{{ _index }}` or row fields in `header`/`data`.
   **`asset:` refs must already exist** in the workspace or save fails `400 asset_not_found` (upload is console-only).
-  **`{{...}}` has no comparisons or arithmetic**; compute booleans/numbers in `computed`.
+  **Liquid `and`/`or` have equal precedence and are right-associative**, and parentheses are forbidden outside `for`
+  ranges; put complex arithmetic/aggregations in `computed`.
 
 ## References
 
 | Read when… | File |
 | --- | --- |
 | You need the complete Scene JSON v2 schema: page/element properties, defaults, enums, layout rules, tables, stacks, backgrounds, repeating elements | [references/template-json.md](references/template-json.md) |
-| You are writing/debugging `{{...}}` bindings, filters, `#if`, `visible`, row scope — or `computed` formulas, operator/function semantics, scoping, cycles | [references/bind-dsl.md](references/bind-dsl.md) · [references/expressions.md](references/expressions.md) |
+| You are writing/debugging controlled Shopify Liquid bindings (`{{ ... }}`, `{% if %}`, `{% for %}`, `{% assign %}`, 33 filters, `visible`, row scope) — or `computed` formulas, operator/function semantics, scoping, cycles | [references/liquid-bindings.md](references/liquid-bindings.md) · [references/expressions.md](references/expressions.md) |
 | You need to choose image references, understand the asset pipeline, builtin catalog, `tmp:` WebP flow, or image/SVG limits | [references/assets-and-images.md](references/assets-and-images.md) |
 | You are fixing a validation error, checking a numeric limit, or need error codes with causes/fixes | [references/validation-and-limits.md](references/validation-and-limits.md) |
 | You need concrete curl/MCP sequences for every draft and render step, the endpoint map, and scope table | [references/workflows.md](references/workflows.md) |
 | You want a copy-ready starting point, or endpoint/scope/auth/batch/retry details | [examples/README.md](examples/README.md) (`minimal-invoice.json`, `invoice-with-items-table.json`, `certificate-fixed-layout.json`, `hybrid-invoice-table.json`) · [pdfpost-api](../pdfpost-api/SKILL.md) |
-Sources: `pdfpost-pdf/src/{schema,scene}/**`, `pdfpost-pdf/src/{bind,expr,assets,service,engine,error}.rs`,
+Sources: `pdfpost-pdf/src/{schema,scene,bind}/**`, `pdfpost-pdf/src/{expr,assets,service,engine,error}.rs`,
 `pdfpost-pdf/src/typst/scene.typ`, `pdfpost-pdf/tests/engine_and_schema_tests.rs`, `pdfpost-api/src/pdf_templates/**`,
 `pdfpost-api/src/{templates,template_assets,error,lib}.rs`, `pdfpost-api/config/plans.toml`,
 `pdfpost-mcp/src/lib/mcp/tools/{pdf,render,shared}.ts`, `architecture/apis/{pdf_template,open_api}.md`,
-`architecture/13-pdf-generation-schema-validation-api-and-dataflow.md`.
+`architecture/designs/pdf_template_engine.md`.

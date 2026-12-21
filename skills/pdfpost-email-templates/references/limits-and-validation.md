@@ -6,7 +6,7 @@ Numbers below are verified against `pdfpost-api/config/plans.toml` and implement
 
 ## 1. Plans and entitlements
 
-`pdfpost-api/config/plans.toml` defines only `free`, `pro`, and `business` (there is no `scale` plan in the current configuration, even though some MCP descriptions and older docs mention one).
+`pdfpost-api/config/plans.toml` defines only `free`, `pro`, and `business`.
 
 | Entitlement | Free | Pro | Business |
 | --- | ---: | ---: | ---: |
