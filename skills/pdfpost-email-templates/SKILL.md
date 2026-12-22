@@ -105,7 +105,7 @@ Example delivery for the order-confirmation template after publish (the invoice 
 | Item | Limit | Notes |
 | --- | --- | --- |
 | Plan | Pro / Business only | Free: `403 plan_email_not_supported` |
-| Email quota / month | Pro 100,000; Business 1,000,000; Free 0 | One email charge per sent message plus one PDF charge per rendered attachment |
+| Billing per message | 1 email + N PDF | One email charge per sent message plus one PDF charge per rendered attachment |
 | `name` | 1..=80 chars (trimmed) | `description` ≤ 500; `changelog` ≤ 500 |
 | `subject` | ≤ 500 chars | No `\r`, `\n`, or `\0`; trimmed; rendered subject truncated to 500 |
 | `bodyContent` | ≤ 512 KiB (bytes) | `sampleData` ≤ 512 KiB, must be a JSON object |
@@ -117,9 +117,9 @@ Example delivery for the order-confirmation template after publish (the invoice 
 | Rendered attachments | ≤ 18 MiB total per message | Over limit aborts before sending and releases quota |
 | Recipients per message | 1 `to` + ≤ 10 unique `cc` (≤ 11 total) | Batch size: Pro 100, Business 200 (`max_batch_size`) |
 | Version list | ≤ 25 latest | Draft first, then version number/created time descending |
-| Logs | ≤ 100 rows per request | Clipped to plan retention (Free 7 / Pro 30 / Business 90 days) |
+| Logs | ≤ 100 rows per request | Clipped to plan retention (`retentionDays`) |
 | Workspace rate limit | Free 20 / Pro 45 / Business 90 rpm | `429 rate_limit_exceeded` with `retryAfterSecs` |
-| Routing rules / channels | ≤ 50 rules; Pro 3 / Business 100 channels | Channels and rules are created in the console |
+| Routing rules | ≤ 50 rules | Channels and rules are created in the console |
 | Idempotency | 24 h replay | Same key + same payload; mismatch → `409 idempotency_key_payload_mismatch` |
 | Request JSON body | ~2 MiB (API default) | Larger raw JSON → `413` plain text; documented 32 MiB batch / 36 MiB MCP caps are not reachable through `/api/v1/*` until the limit is raised — keep payloads compact |
 

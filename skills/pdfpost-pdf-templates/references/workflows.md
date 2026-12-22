@@ -369,7 +369,7 @@ curl -sS -H "$AUTH" "$API/templates/K7mN2pQ9xR4/logs?limit=20&status=failed&chan
 ```
 
 Response: `{ templateId, retentionDays, limit, maxLimit: 100, items: [...] }`, clipped to plan
-retention (Free 7 / Pro 30 / Business 90 days). Preview attempts and renders write audit logs;
+retention (`retentionDays`). Preview attempts and renders write audit logs;
 `/api/v1/validate` writes none. Requires `logs:read`.
 
 ## 10. MCP equivalents

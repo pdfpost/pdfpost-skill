@@ -242,7 +242,7 @@ A batch partial failure looks like:
 
 ## 6. Billing semantics
 
-Quota is monthly per workspace (`email_monthly_limit`; Pro 100,000 / Business 1,000,000 / Free 0). Each delivered message charges **1 email**; each rendered PDF attachment charges **1 PDF**. A single delivery with `N` attachment slots therefore charges `(pdf: N, email: 1)` on success; with no attachments `(0, 1)`.
+Quota is tracked monthly per workspace (`get_workspace.quota`). Each delivered message charges **1 email**; each rendered PDF attachment charges **1 PDF**. A single delivery with `N` attachment slots therefore charges `(pdf: N, email: 1)` on success; with no attachments `(0, 1)`.
 
 | Stage / outcome | Reservation | `billed.pdf` | `billed.email` | Job status |
 | --- | --- | --- | --- | --- |
@@ -356,7 +356,7 @@ Template detail (`GET /api/v1/email-templates/{id}`) returns `routing` as `null`
 | `byo_ses` | `region`, `accessKeyId`, `secretAccessKey` (encrypted) | Create-time probe via `sesv2:GetAccount`; default pacing 15/s |
 | `managed_domain` | `domain` + optional `fromLocalPart` (default `noreply`); `fromEmail` is synthesized as `{fromLocalPart}@{domain}` and must match the managed domain | Registers the domain with the platform's managed provider; `dnsVerified` becomes true only when SPF **and** DKIM pass (DMARC optional). Domain must not be a platform-reserved or public free-mail domain; globally unique across workspaces once verified (`409 managed_domain_already_claimed`). **Current delivery limitation:** `/api/v1/deliver*` workers exclude `managed_domain` channels; they remain usable only for console test-sends and platform features. |
 
-Common channel constraints: `name` 1..=80; `fromEmail` valid and must match the managed domain for `managed_domain`; `fromName` ≤ 120 without CR/LF; `replyTo` optional valid address without whitespace/CR/LF; `mode` and `managed_domain` are immutable after creation. Channels/page counts: Free 0, **Pro 3**, **Business 100**; over limit → `403 mail_channel_quota_exceeded` (checked on create; a downgrade pauses excess channels with `paused_reason: "plan_downgraded"`). Channels and routing rules are created, edited, tested, and deleted **only in the console** (`/api/settings/mail/channels*`, `/api/settings/mail/routes*`).
+Common channel constraints: `name` 1..=80; `fromEmail` valid and must match the managed domain for `managed_domain`; `fromName` ≤ 120 without CR/LF; `replyTo` optional valid address without whitespace/CR/LF; `mode` and `managed_domain` are immutable after creation. Channels exceeding the workspace plan cap fail with `403 mail_channel_quota_exceeded` (on downgrade, excess channels are paused with `paused_reason: "plan_downgraded"`). Channels and routing rules are created, edited, tested, and deleted **only in the console** (`/api/settings/mail/channels*`, `/api/settings/mail/routes*`).
 
 **Current worker behavior for `managed_domain`:** the API submission preflight accepts an enabled, DNS-verified `managed_domain` target and returns `202`; the delivery worker then filters candidate channels to `mode != "managed_domain"` before sending. If no BYO candidate remains, the job/item fails with `mail_channel_disabled` ("Managed custom domain channels are not supported; configure a BYO channel." / "No supported BYO mail channel is available."), no email is sent, and the reservation is released. When a `random_pool` contains both BYO and managed-domain channels, only the BYO channels are candidates. Console `test-deliver` (`send`) uses the API routing resolver, which does not apply this filter. This is an implementation limitation; the architecture docs describe managed-domain sending as supported.
 
@@ -430,7 +430,7 @@ Requires `logs:read` + Pro/Business. Query:
 | `source` | `api` \| `agent` \| `console` (or `all`/omitted) | no filter |
 | `limit` | 1..=100 | 20 |
 
-Response: `{emailTemplateId, retentionDays, limit, maxLimit: 100, items: [...]}` ordered newest first, clipped to the plan retention window (Free 7 / Pro 30 / Business 90 days). Unknown/cross-workspace template → `404 not_found`. `recipientEmail` is masked: `alice@example.com` → `a***@example.com`; a non-email value → `***`; an empty value stays `""`.
+Response: `{emailTemplateId, retentionDays, limit, maxLimit: 100, items: [...]}` ordered newest first, clipped to the plan retention window (`retentionDays`). Unknown/cross-workspace template → `404 not_found`. `recipientEmail` is masked: `alice@example.com` → `a***@example.com`; a non-email value → `***`; an empty value stays `""`.
 
 Item fields: `id`, `requestId`, `jobId`, `channel` (`"email"`), `source` (`api`/`agent`/`console`), `status` (`succeeded`/`failed`/`processing`), `emailVersionId`, `mailChannelId`, `routingMatchedBy`, `recipientEmail` (masked), `providerMessageId`, `apiKeyPrefix`, `recordCount`, `validateMs`, `renderMs`, `deliverMs`, `pdfBytes`, `httpStatus`, `errorCode`, `billedPdf`, `billedEmail`, `isBilled`, `createdAt`.
 

@@ -10,16 +10,10 @@ Only `free`, `pro`, and `business` plans exist.
 
 | Entitlement | Free | Pro | Business |
 | --- | ---: | ---: | ---: |
-| `pdf_monthly_limit` | 1,000 | 100,000 | 1,000,000 |
-| `email_monthly_limit` | 0 | 100,000 | 1,000,000 |
 | `allow_email_delivery` | false | true | true |
-| `allow_custom_domain` | false | true | true |
-| `max_mail_channels` | 0 | 3 | 100 |
 | `max_batch_size` (email recipients / render records) | 10 | 100 | 200 |
-| `log_retention_days` | 7 | 30 | 90 |
 | `rate_limit_rpm` (workspace data-plane RPM) | 20 | 45 | 90 |
 | `max_pdf_templates` | 10 | not set (no cap) | not set (no cap) |
-| `max_members` | 10 | 100 | 1,000 |
 
 Workspace/account limits in the same file: `max_active_api_keys = 50`, `max_mail_routing_rules = 50`, `max_workspaces_per_user = 10`, `max_owned_free_workspaces = 1`.
 
@@ -28,7 +22,7 @@ Email-specific plan gating:
 - Every `/api/v1/email-templates*` and `/api/v1/deliver*` endpoint requires `allow_email_delivery = true`; Free → `403 plan_email_not_supported` (`upgradeUrl: "/app/billing"`), including on email-template read endpoints. Console `test-deliver` also requires Pro+. Delivery-job polling (`GET /api/v1/jobs/{jobId}`) is the exception: it authenticates with `render` **or** `email` and then enforces the scope matching the job type, but does not re-check `allow_email_delivery` — an email-scoped key on a downgraded Free workspace can still poll an existing delivery job.
 - Creating an API key with the `email` scope on Free → `403 plan_email_not_supported`. An email-scoped key created while on Pro/Business is kept after a downgrade to Free, but every email endpoint re-checks the current workspace plan and returns `403 plan_email_not_supported` while the workspace is Free.
 - There is no email template count quota (no cap analogous to `max_pdf_templates`).
-- Mail channel count is enforced on channel creation (`403 mail_channel_quota_exceeded`, `channelLimit`) and on re-enabling `plan_downgraded` channels. On Business → Pro downgrade, excess channels are paused with `pausedReason: "plan_downgraded"`; Pro/Business → Free pauses all channels with a 30-day credential-purge grace period. Channel configuration is console-only.
+- Mail channel configuration and limits are console-only (over plan cap → `403 mail_channel_quota_exceeded`; downgrade pauses excess channels with `pausedReason: "plan_downgraded"`, and Pro/Business → Free pauses all channels with a 30-day credential-purge grace period).
 
 ## 2. Email template and content limits
 
@@ -71,10 +65,10 @@ Email-specific plan gating:
 | Template | `enabled = true` with active version | `400 email_template_disabled` |
 | Attachment PDF | Enabled workspace template + active version (and valid pin) | `400 attachment_pdf_not_published` |
 | Routing rules | ≤ 50 per workspace; `random_pool` ≥ 2 channels; `single` exactly 1 | `409 routing_rule_limit_exceeded` / `400 invalid_routing_rule_params` |
-| Mail channels | Free blocked by plan gate; Pro 3 / Business 100 | `403 mail_channel_quota_exceeded` (`channelLimit`) |
+| Mail channels | Free blocked by plan gate; console-only | `403 mail_channel_quota_exceeded` (`channelLimit`) |
 | Channel deletion | Blocked while referenced by any non-deleted routing rule or email template | `409 mail_channel_in_use` |
 | Rule deletion | Blocked while referenced by any non-deleted email template | `409 routing_rule_in_use` |
-| Error / audit retention | Plan `log_retention_days` (Free 7 / Pro 30 / Business 90) | Logs clipped to window |
+| Error / audit retention | Workspace `retentionDays` | Logs clipped to window |
 | Webhook correlation window | 7 days for `audit_logs` lookup | Older events return `not_found_ignored` |
 | Circuit breaker | Only `managed_domain`; 7-day attempted ≥ 20 and bounce rate > 3%, or complaints ≥ 2 | Channel disabled, `paused_reason: bounce_circuit_breaker`; re-enable returns `400 mail_channel_circuit_broken` |
 | Idempotency-Key | ≤ 128 chars; 24 h replay; same key requires identical payload | `400 invalid_render_params` (length), `409 idempotency_key_payload_mismatch`, `409 idempotency_key_in_progress` |
@@ -90,7 +84,7 @@ Email-specific plan gating:
 | Console channel test email | 10 / hour / workspace and 3 / minute / channel | `429 mail_test_rate_limit_exceeded` |
 | Console DNS verification | 10 / minute / channel | `429 dns_verify_rate_limit_exceeded` |
 | Console mail configuration writes | 20 / minute / workspace | `429 rate_limit_exceeded` |
-| Template logs | ≤ 100 rows per v1 request; retention Free 7 / Pro 30 / Business 90 days | `retentionDays` returned |
+| Template logs | ≤ 100 rows per v1 request; clipped to plan retention | `retentionDays` returned |
 | Version history | ≤ 25 most recent versions returned | `limit: 25` in response |
 | Idempotency records | 24 hours | Replay is free |
 | Job errors | 100 max in response | `totalErrors` may be larger |
@@ -229,8 +223,7 @@ Notes:
 
 - **JSON body limit:** the documented batch cap is 32 MiB and the MCP transport allows 36 MiB, but the Open API currently enforces a default 2 MiB JSON body limit (`2,097,152` bytes), so raw JSON bodies over ~2 MiB are rejected with `413` before any handler runs. Keep batch payloads compact.
 - **Request-shape rejections** (missing fields, wrong types, bad JSON, wrong `Content-Type`, body over limit) are plain-text responses (`400`/`415`/`422`/`413`), not the JSON error envelope with an `error` code. For example, a missing required field on `PUT` is a `422` plain-text rejection, not `400 invalid_template_params`.
-- Plan entitlements such as `max_members`, `max_mail_channels`, `max_pdf_templates`, and `allow_custom_domain` are not all exposed in `/api/v1/workspace` (which exposes `allowEmailDelivery`, `maxPdfTemplates`, `maxBatchSize`, `rateLimitRpm`, `logRetentionDays`). Call `get_workspace` for live entitlements/quota.
-- Business plan allows **100** mail channels (Pro 3, Free 0).
+- Call `get_workspace` for live entitlements/quota (`allowEmailDelivery`, `maxPdfTemplates`, `maxBatchSize`, `rateLimitRpm`, `logRetentionDays`).
 - Only `free`, `pro`, and `business` plans exist (ignore any legacy mention of a "Scale" plan).
 - On delivery, an unlaunched/disabled template returns `email_template_disabled` first; `email_template_has_no_active_version` is only reachable via the console enable endpoint (or as a defensive fallback).
 - Console test-deliver `send` over-limit also returns `preview_rate_limit_exceeded`.

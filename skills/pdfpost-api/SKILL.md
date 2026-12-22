@@ -142,7 +142,7 @@ Always fetch the current version first and send the complete intended state. `cr
 
 ### 6. Logs and usage
 
-- `get_pdf_template_logs` / `GET /templates/{id}/logs` (`logs:read`; filters `status`, `channel`, `source`, `limit` default 20, max 100) and `get_email_template_logs` (`status`, `source`, `limit`; Pro+). Rows are clipped to plan retention (`retentionDays`: Free 7 / Pro 30 / Business 90); email recipients are masked (`a***@example.com`, or `***`).
+- `get_pdf_template_logs` / `GET /templates/{id}/logs` (`logs:read`; filters `status`, `channel`, `source`, `limit` default 20, max 100) and `get_email_template_logs` (`status`, `source`, `limit`; Pro+). Rows are clipped to the workspace's plan retention (`retentionDays`); email recipients are masked (`a***@example.com`, or `***`).
 - `get_overview` / `GET /overview` (`workspace:overview`) returns KPI/trend/source breakdown (`api`/`agent`/`console`) and PDF/email template counts; Free returns `null` email fields. `range` is `24h | 3d | 7d` (default) `| 30d`; `tz` is an IANA zone (default `UTC`).
 
 ### 7. Job polling rules
@@ -199,11 +199,11 @@ Always fetch the current version first and send the complete intended state. `cr
 
 ## Plans, quotas, and limits at a glance
 
-| Plan | PDF / month | Email / month | Max batch | Workspace RPM | Email delivery | PDF templates | Log retention | Mail channels |
-| --- | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: |
-| Free | 1,000 | 0 | 10 | 20 | No | 10 | 7 days | 0 |
-| Pro | 100,000 | 100,000 | 100 | 45 | Yes | no cap | 30 days | 3 |
-| Business | 1,000,000 | 1,000,000 | 200 | 90 | Yes | no cap | 90 days | 100 |
+| Plan | Max batch | Workspace RPM | Email delivery | PDF templates |
+| --- | ---: | ---: | --- | --- |
+| Free | 10 | 20 | No | 10 |
+| Pro | 100 | 45 | Yes | no cap |
+| Business | 200 | 90 | Yes | no cap |
 
 - Rate limits are per workspace over a **60-second sliding window**; every response carries `X-RateLimit-Limit/Remaining/Reset` (reset in seconds). Exceeding → `429 rate_limit_exceeded` with `retryAfterSecs`, `limitRpm`, `billed: false`, and `Retry-After`.
 - Preview rate limit: **30 runs/hour/workspace** → `429 preview_rate_limit_exceeded`. Batch-token issue rate: **60 requests/min/workspace**.

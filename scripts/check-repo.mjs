@@ -61,33 +61,18 @@ const EXPECTED_SKILLS = ['pdfpost', 'pdfpost-api', 'pdfpost-pdf-templates', 'pdf
 
 const EMBEDDED_PLANS = {
   free: {
-    pdf_monthly_limit: 1000,
-    email_monthly_limit: 0,
     max_pdf_templates: 10,
-    max_members: 10,
-    max_mail_channels: 0,
     max_batch_size: 10,
-    log_retention_days: 7,
     rate_limit_rpm: 20,
   },
   pro: {
-    pdf_monthly_limit: 100000,
-    email_monthly_limit: 100000,
     max_pdf_templates: null,
-    max_members: 100,
-    max_mail_channels: 3,
     max_batch_size: 100,
-    log_retention_days: 30,
     rate_limit_rpm: 45,
   },
   business: {
-    pdf_monthly_limit: 1000000,
-    email_monthly_limit: 1000000,
     max_pdf_templates: null,
-    max_members: 1000,
-    max_mail_channels: 100,
     max_batch_size: 200,
-    log_retention_days: 90,
     rate_limit_rpm: 90,
   },
 };
@@ -777,21 +762,14 @@ function parsePlansToml(text) {
   }
   // Fields absent for a plan (e.g. max_pdf_templates) mean "unlimited" -> null.
   for (const plan of Object.keys(plans)) {
-    for (const key of ['max_pdf_templates', 'max_members', 'max_mail_channels']) {
-      if (!(key in plans[plan])) plans[plan][key] = null;
-    }
+    if (!('max_pdf_templates' in plans[plan])) plans[plan].max_pdf_templates = null;
   }
   return { plans, limits };
 }
 
 const PLAN_LIMIT_KEYS = [
-  'pdf_monthly_limit',
-  'email_monthly_limit',
   'max_pdf_templates',
-  'max_members',
-  'max_mail_channels',
   'max_batch_size',
-  'log_retention_days',
   'rate_limit_rpm',
 ];
 
@@ -801,24 +779,6 @@ function loadPlanFacts() {
 }
 
 const PROP_DEFS = [
-  {
-    id: 'pdf_quota',
-    label: 'PDF monthly quota',
-    expected: (plans, p) => plans[p]?.pdf_monthly_limit ?? null,
-    testLabel: (t) =>
-      /pdf/.test(t) &&
-      (/(quota|配额|额度|月|month|用量|渲染|render|limit|上限|次数|requests?|\/month)/.test(t) || t === 'pdf' || t === 'pdfs') &&
-      !/(email|邮件|模板|template|batch|批量|页|page|附件|attachment|image|图片|文件|file|key|密钥|版本|version|通道|channel|member|成员|storage)/.test(t),
-  },
-  {
-    id: 'email_quota',
-    label: 'email monthly quota',
-    expected: (plans, p) => plans[p]?.email_monthly_limit ?? null,
-    testLabel: (t) =>
-      /(email|邮件)/.test(t) &&
-      /(quota|配额|额度|月|month|用量|发送量|limit|上限|次数|emails?\b|封)/.test(t) &&
-      !/(模板|template|通道|channel|batch|批量|附件|attachment|rpm|限流|rate|key|密钥|版本|version|file|文件|deliver|delivery|投递|发送|支持|available|enabled|feature|能力|是否|supported)/.test(t),
-  },
   {
     id: 'batch',
     label: 'max batch size',
@@ -836,13 +796,6 @@ const PROP_DEFS = [
       !/(preview|预览|token|webhook|test|测试|public|公开|send|发送|upload|上传|diff|verify|channel|通道)/.test(t),
   },
   {
-    id: 'log_retention',
-    label: 'log retention (days)',
-    expected: (plans, p) => plans[p]?.log_retention_days ?? null,
-    testLabel: (t) =>
-      /(?<![a-z])logs?(?![a-z])|日志/.test(t) && /(retention|保留|days?|天|留存)/.test(t) && !/(rows?|条数|count|limit|上限|size|大小|file|文件)/.test(t),
-  },
-  {
     id: 'pdf_templates',
     label: 'PDF template limit',
     expected: (plans, p) => plans[p]?.max_pdf_templates ?? null,
@@ -850,20 +803,6 @@ const PROP_DEFS = [
       /(模板|template)/.test(t) &&
       !/(email|邮件|version|版本|library|素材|asset)/.test(t) &&
       (/(pdf)/.test(t) || /(maxpdftemplates|模板数|模板上限|模板数量)/.test(t)),
-  },
-  {
-    id: 'members',
-    label: 'workspace members',
-    expected: (plans, p) => plans[p]?.max_members ?? null,
-    testLabel: (t) => /(member|成员|席位|seats?)/.test(t) && !/(template|模板)/.test(t),
-  },
-  {
-    id: 'mail_channels',
-    label: 'mail channels',
-    expected: (plans, p) => plans[p]?.max_mail_channels ?? null,
-    testLabel: (t) =>
-      /(channel|通道)/.test(t) &&
-      !/(routing|路由|规则|rule|template|模板|webhook|回调|allow_|custom.?domain|capability|entitlement|dto|boolean|flag)/.test(t),
   },
 ];
 
@@ -1024,24 +963,7 @@ function contextCategories(line) {
   ) {
     cats.add('batch');
   }
-  if (hasEmail && !hasTemplate && !/(channel|通道|routing|路由)/.test(t)) cats.add('email_quota');
-  if (
-    /(pdf|渲染)/.test(t) &&
-    !hasTemplate &&
-    !/(batch|批量|页|page|attachment|附件|image|图片|token|文件|file)/.test(t)
-  ) {
-    cats.add('pdf_quota');
-  }
   if (hasTemplate && !hasEmail && !/(version|版本|library|素材|asset)/.test(t)) cats.add('pdf_templates');
-  if (
-    /(?<![a-z])logs?(?![a-z])|日志|retention|保留/.test(t) &&
-    /(retention|保留|days?|天)/.test(t) &&
-    !/(rows?|条|count|limit|上限|max)/.test(t)
-  ) {
-    cats.add('log_retention');
-  }
-  if (/(member|成员|席位|seats?)/.test(t) && !hasTemplate) cats.add('members');
-  if (/(channel|通道)/.test(t) && !/(routing|路由|规则|rule|template|模板|webhook)/.test(t)) cats.add('mail_channels');
   return [...cats];
 }
 
@@ -1049,14 +971,6 @@ function localCategory(after, before, line) {
   const a = after.toLowerCase();
   const b = before.toLowerCase();
   const ctx = line.toLowerCase();
-  // Durations: "7 days" is log retention only when the line talks about log retention;
-  // otherwise a time span ("30-day grace period", "24 h") is not a plan limit.
-  if (
-    /^[\s`*-]*(?:days?|天)\b/i.test(after) &&
-    /(?<![a-z])logs?(?![a-z])|日志|retention|保留/i.test(ctx)
-  ) {
-    return { prop: 'log_retention' };
-  }
   if (/^[\s`*-]*(?:days?|天|h\b|hours?|min(?:ute)?s?|秒|seconds?|ms\b|weeks?|months?|years?|年)/i.test(after)) {
     return { skip: true };
   }
@@ -1073,22 +987,12 @@ function localCategory(after, before, line) {
     if (hasEmail) return { skip: true };
     return { prop: 'pdf_templates' };
   }
-  if ((m = /^[\s`*]*(?:个|条|封|张|次)?[\s`*]*(?:发信|mail\s+)?(?:通道|channels?)\b/i.exec(after))) {
-    return { prop: 'mail_channels' };
-  }
-  if ((m = /^[\s`*]*(?:个|条|封|张|次)?[\s`*]*(?:members?|成员|席位)\b/i.exec(after))) {
-    return { prop: 'members' };
-  }
   if ((m = /^[\s`*]*(?:个|条|封|张|次)?[\s`*]*(?:batch|批量)/i.exec(after))) {
     return { prop: 'batch' };
   }
-  if ((m = /^[\s`*]*(?:个|条|封|张|次)?[\s`*]*emails?\b/i.exec(after))) {
-    if (hasTpl) return { skip: true };
-    return { prop: 'email_quota' };
-  }
   if ((m = /^[\s`*]*(?:个|条|封|张|次)?[\s`*]*(?:pdfs?|pdf)\b/i.exec(after))) {
     if (hasTpl) return { prop: 'pdf_templates' };
-    return { prop: 'pdf_quota' };
+    return { skip: true };
   }
   if ((m = /^[\s`*]*(?:个|条|封|张|次)?[\s`*]*(?:rpm|requests?\s*(?:\/|per)\s*min(?:ute)?|req(?:uests)?\s*\/\s*min|次\s*\/\s*分(?:钟)?)/i.exec(after))) {
     return { prop: 'rpm' };

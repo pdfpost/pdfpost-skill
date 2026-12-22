@@ -95,23 +95,22 @@ Tools appear as `mcp__pdfpost__<tool>` in most harnesses. Prefer MCP for agent w
 
 ## Limits at a glance
 
-| Plan | PDF / month | Email / month | Max batch | Workspace RPM | Email delivery | PDF templates | Log retention |
-| --- | ---: | ---: | ---: | ---: | --- | --- | ---: |
-| Free | 1,000 | 0 | 10 | 20 | No | 10 | 7 days |
-| Pro | 100,000 | 100,000 | 100 | 45 | Yes | no cap | 30 days |
-| Business | 1,000,000 | 1,000,000 | 200 | 90 | Yes | no cap | 90 days |
+| Plan | Max batch | Workspace RPM | Email delivery | PDF templates |
+| --- | ---: | ---: | --- | --- |
+| Free | 10 | 20 | No | 10 |
+| Pro | 100 | 45 | Yes | no cap |
+| Business | 200 | 90 | Yes | no cap |
 
 Cross-cutting limits (full tables in [limits-and-plans.md](../pdfpost-api/references/limits-and-plans.md)):
 
-- Template preview: 30 runs/hour/workspace. Version lists: ≤ 25 entries. Template logs: ≤ 100 rows, clipped to plan retention.
+- Template preview: 30 runs/hour/workspace. Version lists: ≤ 25 entries. Template logs: ≤ 100 rows (clipped to `retentionDays`).
 - PDF render: ≤ 50 pages per synchronous render, ≤ 100 pages per batch item. Preview truncates at 30 pages.
 - Request body: the documented batch payload cap is 32 MiB and the MCP request-body cap is 36 MiB, **but the API server currently enforces a default 2 MiB JSON body limit**, so raw JSON bodies above ~2 MiB are rejected with `413` before the handler. Keep JSON request bodies under 2 MiB (split batches, trim `sampleData`, keep template drafts compact).
 - Draft sizes: PDF `layout` + `variables` + `computed` ≤ 2 MiB; `sampleData` ≤ 512 KiB; email `bodyContent` ≤ 512 KiB; email `sampleData` ≤ 512 KiB. Names 1..=80 chars; descriptions ≤ 500; changelog ≤ 500; email subject ≤ 500.
 - Email: `cc` ≤ 10 (≤ 11 recipients per message), ≤ 10 attachment slots, rendered dynamic PDF attachments ≤ 18 MiB per message.
 - Idempotency replay window: 24 h. Artifacts: presigned URL 15 min, stored 24 h.
 - Workspace limits: ≤ 50 active API keys, ≤ 50 mail routing rules, ≤ 10 workspaces per user (≤ 1 owned Free workspace).
-- Free: no mail channels, no email scope; mail channels ≤ 3 on Pro, ≤ 100 on Business.
-- Available plans: `free`, `pro`, and `business`.
+- Available plans: `free`, `pro`, and `business`. Free cannot create `email`-scoped API keys.
 
 ## Gotchas agents get wrong
 

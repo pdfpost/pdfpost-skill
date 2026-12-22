@@ -131,15 +131,10 @@ ref counting + asset existence, but does not render or fetch remote images.
 
 | Entitlement | Free | Pro | Business |
 | --- | ---: | ---: | ---: |
-| `pdf_monthly_limit` | 1,000 | 100,000 | 1,000,000 |
-| `email_monthly_limit` | 0 | 100,000 | 1,000,000 |
 | `max_pdf_templates` | **10** | unlimited (absent) | unlimited (absent) |
 | `max_batch_size` | 10 | 100 | 200 |
 | `rate_limit_rpm` (workspace, data plane) | 20 | 45 | 90 |
-| `log_retention_days` | 7 | 30 | 90 |
 | `allow_email_delivery` | false | true | true |
-| `max_mail_channels` | 0 | 3 | 100 |
-| `max_members` | 10 | 100 | 1,000 |
 
 Other workspace/account limits: `max_active_api_keys = 50`, `max_mail_routing_rules = 50`,
 `max_workspaces_per_user = 10`, `max_owned_free_workspaces = 1`. Current plans are only `free`,

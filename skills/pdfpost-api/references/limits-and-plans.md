@@ -13,18 +13,10 @@
 
 | Entitlement | Free | Pro | Business | Where it applies / notes |
 | --- | ---: | ---: | ---: | --- |
-| `pdf_monthly_limit` (handshake `quota.pdfLimit`) | 1,000 | 100,000 | 1,000,000 | Monthly PDF quota per workspace. Charged 1 per rendered PDF (incl. each rendered email attachment). |
-| `email_monthly_limit` (handshake `quota.emailLimit`) | 0 | 100,000 | 1,000,000 | Monthly email quota. Charged 1 per successfully sent message. |
 | `max_pdf_templates` (handshake `entitlements.maxPdfTemplates`) | 10 | unlimited (`null`) | unlimited (`null`) | Enforced when creating a PDF template in the workspace; over limit → `403 template_quota_exceeded` with `maxPdfTemplates` + `upgradeUrl`. Pro/Business omit the key, so the handshake returns `null` (and MCP `get_workspace` shows `maxPdfTemplates: null`). |
 | `max_batch_size` (handshake `entitlements.maxBatchSize`) | 10 | 100 | 200 | Max items for `POST /render/batch`, max recipients for `POST /deliver/batch`, and max records in a `POST /validate` array. Over limit → `400 batch_limit_exceeded` with `maxBatchSize`. |
 | `rate_limit_rpm` (handshake `entitlements.rateLimitRpm`) | 20 | 45 | 90 | Per-workspace API requests per 60-second sliding window (all data-plane endpoints). Over limit → `429 rate_limit_exceeded`. |
-| `log_retention_days` (handshake `entitlements.logRetentionDays`) | 7 | 30 | 90 | Template logs are clipped to this window (`retentionDays` in responses). |
 | `allow_email_delivery` (handshake `entitlements.allowEmailDelivery`) | false | true | true | Gates all email template endpoints and `POST /deliver*`; Free → `403 plan_email_not_supported`. Free also cannot create a key with the `email` scope. |
-| `allow_custom_domain` | false | true | true | Mail-channel capability; exposed in the billing plan response, not in `/api/v1/workspace` entitlements. |
-| `max_members` | 10 | 100 | 1,000 | **Console reference only.** Not returned by `/api/v1/workspace`, and billing reports `unlimitedMembers: true`. Do not rely on it for API decisions. |
-| `max_mail_channels` | 0 | 3 | 100 | Mail channel quota; enforced when creating channels in the console/control plane. Not in `/api/v1/workspace` entitlements; Free has no channels. |
-| Display name (`display.name_en`) | Free · Developer | Pro · Standard | Business · Team | — |
-| Price (`pricing.*.amount_cents`, USD) | $0 | $29/mo, $288/yr | $79/mo, $792/yr | Billing/console; irrelevant to API calls except `planCode` checks. |
 
 Account and workspace limits:
 
@@ -42,8 +34,8 @@ Account and workspace limits:
 | Workspace API RPM | Free 20 / Pro 45 / Business 90 per 60 s sliding window | Applies to all `/api/v1/*` endpoints (including reads, validate, preview, batch-token, deliver, jobs). `429 rate_limit_exceeded` with `retryAfterSecs`, `limitRpm`, `billed: false`, and `Retry-After` header. All responses include `X-RateLimit-*`. |
 | Template SVG preview | **30 runs/hour/workspace** | Separate limiter on `POST /api/v1/templates/{id}/versions/{version_id}/preview` (in addition to workspace RPM). `429 preview_rate_limit_exceeded` with `retryAfterSecs`, `billed: false`. The preview still writes an audit log. |
 | Batch-token issuance | **60 requests/min/workspace** | Separate limiter on `POST /api/v1/render/batch-token`. Over limit → `429 rate_limit_exceeded` with `retryAfterSecs` (message "Batch upload token rate limit exceeded…"); no `limitRpm`/`billed` fields on this one. |
-| PDF quota | Per plan monthly limit | `429 quota_exceeded` with `metric: "pdf"`, `billed: false`, `upgradeUrl`. Sync render charges 1 on success; batch settles only successful items; failures release reservations. |
-| Email quota | Per plan monthly limit | `429 quota_exceeded` with `metric: "email"`, `billed: false`, `upgradeUrl`. A message with N attachments reserves N PDF + 1 email; commits on successful send; releases on synchronous failure/attachment failure. A hard bounce after acceptance does not refund. |
+| PDF quota | Monthly workspace quota (`get_workspace.quota`) | `429 quota_exceeded` with `metric: "pdf"`, `billed: false`, `upgradeUrl`. Sync render charges 1 on success; batch settles only successful items; failures release reservations. |
+| Email quota | Monthly workspace quota (`get_workspace.quota`) | `429 quota_exceeded` with `metric: "email"`, `billed: false`, `upgradeUrl`. A message with N attachments reserves N PDF + 1 email; commits on successful send; releases on synchronous failure/attachment failure. A hard bounce after acceptance does not refund. |
 | `validate` / `preview` | 0 quota | `POST /validate` consumes 0 quota and writes no audit; preview consumes 0 PDF quota (but is rate-limited and audited). |
 | Idempotent replay | 0 charge | Replays return `billedPdf: 0` / `idempotentReplay: true` or the original `202` without re-charging. |
 
@@ -178,9 +170,7 @@ Not part of the 26 `/api/v1/*` endpoints and not authenticated by API keys: `/ap
 ## Common wrong assumptions
 
 - Free plan allows **10** PDF templates; Pro/Business are unlimited.
-- Business plan allows **100** mail channels (Pro 3, Free 0).
 - **"Scale plan exists."** Only `free`, `pro`, and `business` exist.
 - **"Pro workspace handshake returns `maxPdfTemplates: 100`."** No — it returns `null` (unlimited).
-- **"`max_members` is enforced by the API."** It is not in the `/workspace` entitlements payload; don't build API logic around it.
 - **"MCP body limit = API batch limit = 32 MiB."** MCP request body defaults to 36 MiB and the documented batch payload limit is 32 MiB, but the current API enforces a **2 MiB** default JSON body limit; payloads above ~2 MiB return `413` (MCP `http_413`). Treat ~2 MiB as the effective request-body ceiling and split large batches.
 - Email attachment slot fields are `pdfTemplateId`, `pdfVersionId`, `filenameRule`, and `dataPath`.
