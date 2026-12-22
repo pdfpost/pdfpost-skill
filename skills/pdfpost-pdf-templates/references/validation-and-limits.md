@@ -73,7 +73,7 @@ ref counting + asset existence, but does not render or fetch remote images.
 | Text `letterSpacing` | finite only (no range) | Runtime |
 | Table columns | 1..=50 | Static and runtime |
 | Paginating tables on a fixed page | ≤ 1 | `multiple_paginating_tables` |
-| Inline `data:image/...` in static scene | ≤ 4 KiB (`4,096` bytes) | `MAX_INLINE_DATA_URI_IN_SCENE_BYTES` |
+| Inline `data:` URLs in saved template (`layout`, defaults, `sampleData`) | Forbidden (0 bytes allowed) | `422 template_schema_invalid` (`inline_data_url_forbidden`) |
 | Gradient stops | ≥ 2; offset `0..=1`; valid hex | `invalid_paint` |
 | Hybrid below-band clustering threshold | 12 pt; table below boundary tolerance 0.5 pt | `BAND_GAP_THRESHOLD_PT` |
 
@@ -190,7 +190,7 @@ to all `/api/v1/*` endpoints (429 `rate_limit_exceeded` with `retryAfterSecs`, `
 | `invalid_style_value` | Bad enum for `align`, `vAlign`, `overflow`, `style`, `weight`, `repeatLayer`, `direction`, `align`, `shape`, `dash`, `fit` |
 | `invalid_table_columns` | Table `columns` missing, empty, or > 50 |
 | `invalid_element_type` | Element `type` not in `text, image, shape, table, stack` (and not `typst`) |
-| `inline_image_too_large` | Static `data:image/...` > 4 KiB in scene |
+| `inline_data_url_forbidden` | Inline `data:` URL in static scene `src`/background, variable `default` (incl. array defaults), or `sampleData` |
 | `invalid_bind_syntax` | Unclosed `{{`/`{%`/`{% comment %}`, forbidden or unknown Liquid tag, unknown filter or bad args, parentheses outside `for` range, reserved-name assignment, `break`/`continue` outside loop, block depth > 8 |
 | `invalid_image_ref` | Static scene `src`/background: `asset:` not 64 lowercase hex, or static `tmp:` (bad variable `default` image refs surface as `invalid_default` instead) |
 | `typst_inline_forbidden` | (returned as `400 typst_inline_forbidden`, not in `errors[]`) `kind: typst` or a `type: "typst"` element, or `layout.kind: "typst"` |

@@ -61,7 +61,7 @@ Quota is reserved per request (`quota_reservations` with a TTL) and settled/rele
 | Computed formulas | ≤ 100 total; ≤ 512 chars each; AST depth ≤ 16; ≤ 256 nodes | See [pdfpost-pdf-templates](../../pdfpost-pdf-templates/SKILL.md). |
 | Bind `#if` nesting | ≤ 8 levels | Bound string default cap 1 KiB; image `src` up to 512 KiB. |
 | Scene elements | ≤ 2,000 top-level per page; ≤ 5,000 total recursive; depth ≤ 12 | Engine static checks. |
-| Inline `data:image` in saved scene | ≤ 4 KiB | Prefer `builtin:` / existing `asset:<sha256>`; larger inline data is forbidden in saved templates. |
+| Inline `data:` URLs in saved template | Forbidden (`422` / `inline_data_url_forbidden`) | Blocked in `layout`, `variables.*.default`, and `sampleData`; upload via assets API to get `asset:<sha256>` or use `builtin:`. |
 | Workspace template assets | ≤ 5 MiB (unified for static WebP & SVG; WebP ≤ 40 MP) | Upload/confirm available on console (local raster→WebP conversion) and Open API/MCP (`templates:write`, 120 s PUT TTL, 30 req/min/ws, domain-separated API AAD, `previewUrl` omitted on `/api/v1`); deleting (`DELETE /api/templates/assets/{sha256}`) and binary preview proxy remain console-only. |
 | Remote images in render data | ≤ 20 unique URLs per request | Remote fetch is off by default; requires an allowlist and HTTPS. |
 | Draft versions per template | 1 `draft` at a time | Second create → `409 draft_already_exists`; only `draft` versions accept `PUT` (`409 template_version_not_draft`). |

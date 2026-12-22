@@ -20,8 +20,9 @@ Parsed after `trim()`:
 | anything else | — | render `400 asset_invalid_format`; static scene `invalid_image_ref`; variable `default` `invalid_default`; runtime data field `invalid_image_ref` |
 
 `data:image/...` validation only checks the prefix shape at Layer 2; actual base64 decode, magic
-sniff, size, pixel, and SVG checks happen when the image is resolved at render time (or in the
-official library/public render). `data:` URLs in `sceneJson` also have a save-time 4 KiB cap (§3).
+sniff, size, pixel, and SVG checks happen when the image is resolved at render time (preview or
+official library/public render). All `data:` URLs are **completely forbidden** in tenant template
+definitions (`layout`, `variables.*.default`, and `sampleData`) regardless of size.
 
 ## 2. Where each scheme is allowed
 
@@ -37,16 +38,16 @@ Three data-image policies exist in the engine:
 | --- | --- | --- | --- | --- | --- |
 | `builtin:` | ✅ | ✅ | ✅ | ❌ `temp_asset_protocol_forbidden` | ✅ |
 | `asset:` | ✅ (must exist & be owned) | ✅ | ✅ | ❌ `temp_asset_protocol_forbidden` | ❌ `public_workspace_asset_forbidden` |
-| `data:image/...` | ⚠️ only ≤ 4 KiB in `sceneJson` | ✅ | ✅ | ❌ `temp_asset_protocol_forbidden` | ✅ |
+| `data:image/...` | ❌ `inline_data_url_forbidden` | ❌ `inline_data_url_forbidden` | ✅ | ❌ `temp_asset_protocol_forbidden` | ✅ |
 | `tmp:` | ❌ static scene save error `invalid_image_ref` | ❌ save error `invalid_default` (wrapped from the default image check) | ✅ (resolver lookup) | ✅ **only** dynamic scheme (needs `batchToken`) | ❌ `public_workspace_asset_forbidden` |
 | `https://` | ⚠️ passes save, but data-plane render rejects it | ✅ if remote enabled else `remote_image_disabled` | ✅ if remote enabled | ❌ `temp_asset_protocol_forbidden` | ❌ `public_remote_image_forbidden` |
 
 Key consequences:
 
 - **Template-owned images** (static `src` and `default`s) can use `asset:`/`builtin:` freely; they are
-  resolved even under TempOnly. A variable `default` may be `asset:`/`builtin:`/`data:`/`https:` —
-  and `default` is applied when the caller omits/`null`s the field or sends `""` for an image, so a
-  template can ship a default logo/seal that works on `/api/v1/render`.
+  resolved even under TempOnly. A variable `default` may be `asset:`/`builtin:`/`https:` (inline
+  `data:` and `tmp:` are forbidden at save time) — and `default` is applied when the caller omits/`null`s
+  the field or sends `""` for an image, so a template can ship a default logo/seal that works on `/api/v1/render`.
 - **Dynamic image values in `data` for production** (`/api/v1/render`, `/api/v1/validate`, batch,
   email attachments) can only be `tmp:{batchId}/{fileId}.{webp|svg}`. Sending `asset:`, `builtin:`,
   `data:`, or `https:` values for image fields ⇒ `400 temp_asset_protocol_forbidden` (the whole
@@ -63,10 +64,10 @@ Key consequences:
 
 | Stage | What is checked |
 | --- | --- |
-| Save (Layer 1) | Static `src` and `background.image.src`: `asset:` format + hash recorded; `asset:` ownership verified after validation (`400 asset_not_found`); static `tmp:` rejected (`invalid_image_ref`); inline `data:` ≤ 4 KiB (`inline_image_too_large`); `https://` not checked; malformed `builtin:` **not** rejected (fails at render). Variable `default` image refs are validated too, but failures are reported as `invalid_default` (path `variables.<key>.default`), and their `asset:` hashes are recorded for ownership checks |
+| Save (Layer 1) | Static `src` and `background.image.src`: `asset:` format + hash recorded; `asset:` ownership verified after validation (`400 asset_not_found`); static `tmp:` rejected (`invalid_image_ref`); **any inline `data:` rejected (`inline_data_url_forbidden`)**; `https://` not checked; malformed `builtin:` **not** rejected (fails at render). Variable `default` image refs (including array defaults) are validated too: inline `data:` is reported as `inline_data_url_forbidden`, other bad refs as `invalid_default`, and `asset:` hashes are recorded for ownership checks. `sampleData` also rejects inline `data:` URLs (`inline_data_url_forbidden`) |
 | Preview/render planning | Layer 2 policy check on image fields in `data`; template static/default refs recorded; media refs collected from the bound page tree |
 | Asset fetch | `asset:` → resolver lookup by `(workspace, sha256)`; `builtin:` → embedded catalog; `tmp:` → token/manifest + R2 fetch; `https:` only if remote enabled; every fetched `data:`/`tmp:`/`asset:`/`builtin:` buffer validated (magic, size, pixels, SVG) |
-| Failure codes | Static scene `422 template_schema_invalid` codes `invalid_image_ref`, `inline_image_too_large`; bad variable defaults `422` code `invalid_default`; save `400 asset_not_found`; runtime data field errors `invalid_image_ref` / `remote_image_disabled`; protocol `400 temp_asset_protocol_forbidden`; render `400 asset_invalid_format` / `413 asset_too_large` / `400 asset_not_found` / `400 asset_remote_disabled` / `400 asset_ssrf_blocked` |
+| Failure codes | Static scene / defaults / `sampleData` `422 template_schema_invalid` codes `inline_data_url_forbidden`, `invalid_image_ref`, `invalid_default`; save `400 asset_not_found`; runtime data field errors `invalid_image_ref` / `remote_image_disabled`; protocol `400 temp_asset_protocol_forbidden`; render `400 asset_invalid_format` / `413 asset_too_large` / `400 asset_not_found` / `400 asset_remote_disabled` / `400 asset_ssrf_blocked` |
 
 ## 3. Workspace assets (`asset:<sha256>`)
 
@@ -232,10 +233,10 @@ Template design for dynamic images:
 
 | Symptom / code | Cause | Fix |
 | --- | --- | --- |
-| Save `422 template_schema_invalid` code `invalid_image_ref` | Static scene `src`/background `asset:` not 64 lowercase hex, or static `tmp:` (malformed `builtin:` is **not** caught here; it passes static and fails at render) | Use `asset:<64-hex>`, `builtin:<slug>/<rel>`, or small `data:` (≤4 KiB) |
-| Save `422 template_schema_invalid` code `invalid_default` (path `variables.<key>.default`) | An image variable `default` uses a bad ref, `tmp:`, or unsupported scheme | Use `builtin:...`, an existing `asset:<sha256>`, or ≤ 4 KiB `data:` as the default |
+| Save `422 template_schema_invalid` code `invalid_image_ref` | Static scene `src`/background `asset:` not 64 lowercase hex, or static `tmp:` (malformed `builtin:` is **not** caught here; it passes static and fails at render) | Use `asset:<64-hex>` or `builtin:<slug>/<rel>` |
+| Save `422 template_schema_invalid` code `invalid_default` (path `variables.<key>.default`) | An image variable `default` uses a bad ref, `tmp:`, or unsupported scheme | Use `builtin:...` or an existing `asset:<sha256>` as the default |
 | Save `400 asset_not_found` | `asset:<sha256>` not in this workspace (or soft-deleted) | Upload via Open API/MCP (`templates:write`) or the console first, or use a `builtin:` asset |
-| Save `422` code `inline_image_too_large` | `data:image/...` > 4 KiB in `sceneJson` | Upload as workspace asset (Open API/MCP or console) or use `builtin:` |
+| Save `422` code `inline_data_url_forbidden` | Any inline `data:` URL in template `layout` (`src`/background), variable `default` (incl. array defaults), or `sampleData` | Upload as workspace asset (Open API/MCP or console) to get `asset:<sha256>`, or use `builtin:` |
 | `422 schema_validation_failed` field `invalid_image_ref` | A runtime `data` value for an image variable is malformed or matches no allowed scheme | Send a valid scheme for the active policy (runtime render data → `tmp:...{webp\|svg}`; preview → `builtin:`/`asset:`/`data:`/`tmp:`); fix bad defaults at save time (`invalid_default`) |
 | `400 temp_asset_protocol_forbidden` | Runtime image value is `asset:`/`builtin:`/`data:`/`https:` under TempOnly, or a `https:` image is present in the bound scene during data-plane render | Use `tmp:...{webp\|svg}` + `batchToken` for dynamic values; use `builtin:`/`asset:` only in static/default positions |
 | `400 asset_invalid_format` at render | Malformed `builtin:` path; bad magic; truncated header; SVG unsafe; data URL not base64 | Fix the path/bytes; validate the image locally |

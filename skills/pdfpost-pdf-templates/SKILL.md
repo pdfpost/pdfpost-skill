@@ -220,9 +220,9 @@ Details: [references/liquid-bindings.md](references/liquid-bindings.md), [refere
 
 ## Image and asset policy
 
-- **Template-owned (scene `src` and variable `default`)**: `builtin:<slug>/<rel>` and `asset:<sha256>` (workspace
-  ownership checked; missing → `400 asset_not_found`) are allowed; inline `data:image/...` is capped at ≤ 4 KiB in
-  scene `src`/background (and counts toward the 2 MiB scene/body); `tmp:` rejected at save; static `https://` passes
+- **Template-owned (scene `src`, variable `default`, and `sampleData`)**: `builtin:<slug>/<rel>` and `asset:<sha256>` (workspace
+  ownership checked; missing → `400 asset_not_found`) are allowed; inline `data:` URLs of any size are **forbidden**
+  (`422 template_schema_invalid` with code `inline_data_url_forbidden`); `tmp:` rejected at save; static `https://` passes
   save but fails data-plane render.
 - **Runtime `data` on `/api/v1/validate` or `/api/v1/render` (TempOnly)**: image values must be
   `tmp:{batchId}/{fileId}.{webp|svg}` + `batchToken`; `asset:`, `builtin:`, `data:`, `https:` →
