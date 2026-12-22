@@ -248,7 +248,7 @@ returned when a forbidden image scheme is used under TempOnly/PublicInlineOnly.
 | 400 | `render_batch_token_invalid` / `temp_asset_not_found` / `temp_asset_invalid_webp` | Bad/expired/wrong-workspace batch token; missing/expired temp object; not a static WebP / bad RIFF / animated / > 40 MP |
 | 400 | `batch_limit_exceeded` | Array/batch over plan `max_batch_size` (`maxBatchSize` included) |
 | 400 | `page_limit_exceeded` | Output pages exceed 50 (sync) / 100 (batch) / 30 (public); `actualPages`, `maxPages` |
-| 400 | `asset_upload_token_invalid` / `asset_upload_not_found` | Console upload token expired/tampered/wrong workspace; staging object missing (console-only flow) |
+| 400 | `asset_upload_token_invalid` / `asset_upload_not_found` | Upload token expired/tampered/wrong channel/wrong key or workspace; staging object missing (console or Open API/MCP flow) |
 | 403 | `insufficient_scope` | Key lacks endpoint scope (`requiredScope` included) |
 | 403 | `template_quota_exceeded` | Free plan template cap (10) reached; includes `maxPdfTemplates`, `upgradeUrl` |
 | 403 | `forbidden` | Console RBAC restriction (console-only operations) |
@@ -291,7 +291,7 @@ The error table below covers application-level errors returned after the handler
 | Save `422` `invalid_formula` | Syntax error, unknown function, > 512 chars, > depth/nodes, cycle, hyphenated names | Fix formula; check topo order; rename to camelCase/snake_case |
 | Save `422` `computed_field_collision` | Root computed name equals input variable or namespace | Rename output |
 | Save `422` `multiple_paginating_tables` | Two `paginate: true` tables on one fixed page | Use `layout: "flow"` or set one `paginate: false` |
-| Save `400 asset_not_found` | `asset:` hash not uploaded/owned in this workspace | Upload in console or use `builtin:` |
+| Save `400 asset_not_found` | `asset:` hash not uploaded/owned in this workspace | Upload via Open API/MCP (`templates:write`) or the console, or use `builtin:` |
 | Save `200` with `warnings: undeclared_variable` | Binding references a path not declared (typo or namespace missing) | Declare it or fix spelling; missing values render empty |
 | Save `200` with `warnings: unsupported_field` | Used legacy `margin`, `text`, `rows`, or `field` | Use `marginTop/...`, `content`, `data`, `cell` |
 | Preview renders blank / header only table | `data` path typo or empty array; `items` missing/empty | Check `table.data` and Layer 2 (`minItems`); validate with `/api/v1/validate` after publishing |

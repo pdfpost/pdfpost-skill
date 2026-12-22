@@ -13,7 +13,7 @@ All repository documentation, skills, and comments are written in **English** (p
 | Skill | When to Load | What It Covers |
 | --- | --- | --- |
 | [`pdfpost`](skills/pdfpost/SKILL.md) | First contact with PDFPost, unsure which skill fits, or need MCP setup and global rules | System architecture, version/state model, MCP quickstart, three standard workflows, hard guardrails, plans & limits cheat sheet, gotchas, and glossary (`references/glossary.md`) |
-| [`pdfpost-api`](skills/pdfpost-api/SKILL.md) | Calling the Open API or MCP, handling auth/scopes, errors/retries, batch jobs, or plans & limits | Complete map of 26 endpoints and 26 MCP tools, MCP client setup (DSH/Claude/Codex/Cursor/VS Code/Cline/Windsurf), API keys and 7 scopes, error/idempotency/retry matrix, master plans & limits table, and request examples |
+| [`pdfpost-api`](skills/pdfpost-api/SKILL.md) | Calling the Open API or MCP, handling auth/scopes, errors/retries, batch jobs, or plans & limits | Complete map of 28 endpoints and 28 MCP tools, MCP client setup (DSH/Claude/Codex/Cursor/VS Code/Cline/Windsurf), API keys and 7 scopes, error/idempotency/retry matrix, master plans & limits table, and request examples |
 | [`pdfpost-pdf-templates`](skills/pdfpost-pdf-templates/SKILL.md) | Creating or editing PDF templates, authoring `layout`/`variables`/`computed`, or debugging validation errors | Full Scene JSON v2 schema and elements (`text`/`image`/`shape`/`table`/`stack`, page layout, background, repeating elements), controlled Shopify Liquid bindings (Tier 1 + Tier 2, 33 filters), computed expressions and functions, image/asset policy, validation layers and numeric caps, create → draft → preview → publish workflow, and runnable template JSON examples |
 | [`pdfpost-email-templates`](skills/pdfpost-email-templates/SKILL.md) | Creating or editing email templates, attaching PDFs, configuring routing, or delivering email | Email template JSON (`subject`/`bodyFormat`/`bodyContent`/`variables`/`attachments`), merged schema and conflict rules, `dataPath`/`pdfVersionId`/`filenameRule`, `deliver`/`deliver/batch`, routing and channels, async jobs and delivery receipts, limits/errors, and examples |
 
@@ -57,7 +57,7 @@ Production endpoints:
 | Surface | URL | Notes |
 | --- | --- | --- |
 | **MCP (recommended for agents)** | `POST https://mcp.pdfpost.app/api/mcp` | Alias `/mcp`; Streamable HTTP, stateless JSON, no SSE, no OAuth, no stdio; `Authorization: Bearer ppk_...` (fallback `X-PDFPost-API-Key`) |
-| **Open API** | [`https://api.pdfpost.app/api/v1`](https://api.pdfpost.app/api/v1) | Production base URL (origin [`https://api.pdfpost.app/`](https://api.pdfpost.app/)); `Authorization: Bearer ppk_...`; same 26 capabilities and limits as MCP |
+| **Open API** | [`https://api.pdfpost.app/api/v1`](https://api.pdfpost.app/api/v1) | Production base URL (origin [`https://api.pdfpost.app/`](https://api.pdfpost.app/)); `Authorization: Bearer ppk_...`; same 28 capabilities and limits as MCP |
 | **Dashboard** | [`https://dash.pdfpost.app`](https://dash.pdfpost.app) | Create API keys (Settings → API Keys), publish templates, configure mail channels and billing |
 | **Website & Public Skill** | [`https://pdfpost.app/`](https://pdfpost.app/) | Product site; compact docs at [`/SKILL.md`](https://pdfpost.app/SKILL.md) |
 
@@ -109,7 +109,7 @@ The script resolves repository paths relative to its own location, so you can ru
 - All `skills/**/*.json` files (especially `examples/`) parse cleanly;
 - Plan/limit consistency against the canonical plan definitions (Free/Pro/Business quotas, batch sizes, RPM, retention, template/channel/member caps), plus preview 30/h, `cc` ≤ 10, attachments ≤ 10 / 18 MiB, 50/100 pages, 2 MiB / 512 KiB, 25 versions, 100 logs, 200 WebP files, 60 token req/min, etc.;
 - Confirmed cross-cutting behavior: `maxLength` 1024 and runtime 1024-byte cap, controlled Shopify Liquid (Tier 1 + Tier 2, 33 filters, `MAX_LOOP_STEPS = 500`, rejecting legacy Mustache syntax), effective ~2 MiB JSON body limit (API default vs documented 32 MiB / MCP 36 MiB), 202 shapes (`render/batch` → `statusUrl`, `deliver*` → `pollUrl`, plus `estimatedAttachments` and no `total` on single delivery), 6-counter `deliverySummary`, and `managed_domain` filtering;
-- Documentation coverage of all 26 MCP tools and 26 Open API endpoints against the embedded canonical baselines, plus detection of invented tool names, unknown `/api/v1/*` paths, and wrong HTTP methods;
+- Documentation coverage of all 28 MCP tools and 28 Open API endpoints against the embedded canonical baselines, plus detection of invented tool names, unknown `/api/v1/*` paths, and wrong HTTP methods;
 - Hygiene: possible leaked `ppk_` keys, bearer tokens, private/cloud keys, signed URLs, absolute host paths, and `TODO`/placeholder markers.
 
 Exit codes: `0` = no errors (warnings allowed), `1` = errors found, `2` = checker crash.

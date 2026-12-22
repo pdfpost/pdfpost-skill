@@ -70,20 +70,23 @@ Key consequences:
 
 ## 3. Workspace assets (`asset:<sha256>`)
 
-### Upload endpoints are console-only
+### Upload and confirm (Open API/MCP + console)
 
-These are control-plane routes (session cookie + CSRF + RBAC), **not** on `/api/v1/*` and not MCP
-tools. Agents creating a template via API/MCP cannot upload workspace assets; they can only reference
-existing `asset:` hashes or `builtin:` assets.
+Uploading and confirming persistent workspace assets (`asset:<sha256>`) is supported on **both** the
+console and the Open API/MCP (`templates:write` scope, no plan gate, **30 req/min/workspace**).
+`uploadToken`s are AEAD domain-separated per channel (`pdfpost_template_asset_upload_v1` for console
+vs `pdfpost_template_asset_upload_api_v1` for `/api/v1/*`) and cannot be confirmed across channels.
+Deleting (`DELETE /api/templates/assets/:sha256`) and binary preview-proxying (`GET /api/templates/assets/:sha256`)
+remain **console-only** control-plane routes.
 
 | Step | Endpoint | Notes |
 | --- | --- | --- |
-| 1. Request upload slot | `POST /api/templates/assets/upload-token` | Body `{ "contentType": "image/png", "contentLength": 42180 }`; any workspace member; **30 req/min/ws**. Allowed MIME: `image/png`, `image/jpeg`, `image/gif`, `image/webp` (≤ 5 MiB = 5,242,880 B) or `image/svg+xml` (≤ 1 MiB = 1,048,576 B); `contentLength` must be `1..=max`; empty rejected. Returns `uploadUrl` (presigned PUT), `method: "PUT"`, `requiredHeaders` (`Content-Type`, `Content-Length`), `uploadToken` (AES-GCM, TTL **120 s**, bound to user + workspace + staging key + declared MIME/bytes), `stagingKey` (`tmp/assets/{ws}/{uid}.{ext}`), `maxBytes`, `expiresInSecs: 120`, `expiresAt` |
+| 1. Request upload slot | Console: `POST /api/templates/assets/upload-token`<br>Open API: `POST /api/v1/templates/assets/upload-token` (MCP `create_pdf_template_asset_upload_token`, `templates:write`) | Body `{ "contentType": "image/png", "contentLength": 42180 }`; **30 req/min/ws** (API also counts toward workspace RPM). Allowed MIME: `image/png`, `image/jpeg`, `image/gif`, `image/webp` (≤ 5 MiB = 5,242,880 B) or `image/svg+xml` (≤ 1 MiB = 1,048,576 B); `contentLength` must be `1..=max`; empty rejected. Returns `uploadUrl` (presigned PUT), `method: "PUT"`, `requiredHeaders` (`Content-Type`, `Content-Length`), `uploadToken` (AES-GCM, TTL **120 s**, bound to channel AAD + actor + workspace + staging key + declared MIME/bytes), `stagingKey` (`tmp/assets/{ws}/{uid}.{ext}`), `maxBytes`, `expiresInSecs: 120`, `expiresAt` |
 | 2. Upload bytes | `PUT <uploadUrl>` | Send exactly the declared `Content-Type` and `Content-Length`; 120 s window |
-| 3. Confirm | `POST /api/templates/assets/confirm` | Body `{ "uploadToken": "..." }`; any member. Validates token ownership/expiry, staging key prefix, exact byte length, magic sniff + full image validation (size, pixels incl. WebP, SVG sanitization), detected MIME == declared MIME, then `CopyObject` to `assets/{ws}/{sha256}.{ext}`, deletes staging object, upserts `pdf_template_assets` (dedupe on `(workspace_id, sha256)`; a soft-deleted hash is revived). Returns `{ assetRef: "asset:<sha256>", sha256, mimeType, byteSize, width, height, previewUrl: "/api/templates/assets/<sha256>", deduplicated }` |
-| Preview | `GET /api/templates/assets/:sha256` | Workspace-scoped, `deleted_at IS NULL`; bytes with detected `Content-Type`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, max-age=86400, immutable`; SVG also gets `Content-Security-Policy: default-src 'none'; sandbox`; missing/cross-tenant → `404` |
-| Delete | `DELETE /api/templates/assets/:sha256` | Owner/Admin; **30 req/min/ws**. Refuses with `409 asset_in_use` + `referencedBy[]` if any non-deleted workspace template schema references the hash; otherwise sets `deleted_at` (30-day grace, R2 object GC later). References are stored in `pdf_template_schemas.referenced_assets` |
-| Error codes | `400 asset_invalid_format`, `400 asset_upload_token_invalid`, `400 asset_upload_not_found`, `400 asset_not_found`, `413 asset_too_large`, `409 asset_in_use`, `503 asset_storage_not_configured` | |
+| 3. Confirm | Console: `POST /api/templates/assets/confirm`<br>Open API: `POST /api/v1/templates/assets/confirm` (MCP `confirm_pdf_template_asset_upload`, `templates:write`) | Body `{ "uploadToken": "..." }`. Validates token AAD/ownership/expiry, staging key prefix, exact byte length, magic sniff + full image validation (size, pixels incl. WebP, SVG sanitization), detected MIME == declared MIME, then `CopyObject` to `assets/{ws}/{sha256}.{ext}`, deletes staging object, upserts `pdf_template_assets` (`created_by = api_key:<keyId>` on API; dedupe on `(workspace_id, sha256)`; a soft-deleted hash is revived). Returns `{ assetRef: "asset:<sha256>", sha256, mimeType, byteSize, width, height, deduplicated }` (console also returns `previewUrl: "/api/templates/assets/<sha256>"`, omitted on `/api/v1`) |
+| Preview (console-only) | `GET /api/templates/assets/:sha256` | Workspace-scoped, `deleted_at IS NULL`; bytes with detected `Content-Type`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, max-age=86400, immutable`; SVG also gets `Content-Security-Policy: default-src 'none'; sandbox`; missing/cross-tenant → `404` |
+| Delete (console-only) | `DELETE /api/templates/assets/:sha256` | Owner/Admin; **30 req/min/ws**. Refuses with `409 asset_in_use` + `referencedBy[]` if any non-deleted workspace template schema references the hash; otherwise sets `deleted_at` (30-day grace, R2 object GC later). References are stored in `pdf_template_schemas.referenced_assets` |
+| Error codes | `400 asset_invalid_format`, `400 asset_upload_token_invalid`, `400 asset_upload_not_found`, `400 asset_not_found`, `413 asset_too_large`, `409 asset_in_use`, `429 rate_limit_exceeded`, `503 asset_storage_not_configured` | |
 
 Additional behavior:
 
@@ -231,8 +234,8 @@ Template design for dynamic images:
 | --- | --- | --- |
 | Save `422 template_schema_invalid` code `invalid_image_ref` | Static scene `src`/background `asset:` not 64 lowercase hex, or static `tmp:` (malformed `builtin:` is **not** caught here; it passes static and fails at render) | Use `asset:<64-hex>`, `builtin:<slug>/<rel>`, or small `data:` (≤4 KiB) |
 | Save `422 template_schema_invalid` code `invalid_default` (path `variables.<key>.default`) | An image variable `default` uses a bad ref, `tmp:`, or unsupported scheme | Use `builtin:...`, an existing `asset:<sha256>`, or ≤ 4 KiB `data:` as the default |
-| Save `400 asset_not_found` | `asset:<sha256>` not in this workspace (or soft-deleted) | Upload in the console first, or use a `builtin:` asset |
-| Save `422` code `inline_image_too_large` | `data:image/...` > 4 KiB in `sceneJson` | Upload as workspace asset (console) or use `builtin:` |
+| Save `400 asset_not_found` | `asset:<sha256>` not in this workspace (or soft-deleted) | Upload via Open API/MCP (`templates:write`) or the console first, or use a `builtin:` asset |
+| Save `422` code `inline_image_too_large` | `data:image/...` > 4 KiB in `sceneJson` | Upload as workspace asset (Open API/MCP or console) or use `builtin:` |
 | `422 schema_validation_failed` field `invalid_image_ref` | A runtime `data` value for an image variable is malformed or matches no allowed scheme | Send a valid scheme for the active policy (runtime render data → `tmp:...webp`; preview → `builtin:`/`asset:`/`data:`/`tmp:`); fix bad defaults at save time (`invalid_default`) |
 | `400 temp_asset_protocol_forbidden` | Runtime image value is `asset:`/`builtin:`/`data:`/`https:` under TempOnly, or a `https:` image is present in the bound scene during data-plane render | Use `tmp:...webp` + `batchToken` for dynamic values; use `builtin:`/`asset:` only in static/default positions |
 | `400 asset_invalid_format` at render | Malformed `builtin:` path; bad magic; truncated header; SVG unsafe; data URL not base64 | Fix the path/bytes; validate the image locally |

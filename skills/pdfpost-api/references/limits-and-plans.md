@@ -33,6 +33,7 @@ Account and workspace limits:
 | --- | --- | --- |
 | Workspace API RPM | Free 20 / Pro 45 / Business 90 per 60 s sliding window | Applies to all `/api/v1/*` endpoints (including reads, validate, preview, batch-token, deliver, jobs). `429 rate_limit_exceeded` with `retryAfterSecs`, `limitRpm`, `billed: false`, and `Retry-After` header. All responses include `X-RateLimit-*`. |
 | Template SVG preview | **30 runs/hour/workspace** | Separate limiter on `POST /api/v1/templates/{id}/versions/{version_id}/preview` (in addition to workspace RPM). `429 preview_rate_limit_exceeded` with `retryAfterSecs`, `billed: false`. The preview still writes an audit log. |
+| Persistent asset upload-token | **30 requests/min/workspace** | Separate limiter on `POST /api/v1/templates/assets/upload-token` (in addition to workspace RPM). Over limit → `429 rate_limit_exceeded` with `retryAfterSecs`. |
 | Batch-token issuance | **60 requests/min/workspace** | Separate limiter on `POST /api/v1/render/batch-token`. Over limit → `429 rate_limit_exceeded` with `retryAfterSecs` (message "Batch upload token rate limit exceeded…"); no `limitRpm`/`billed` fields on this one. |
 | PDF quota | Monthly workspace quota (`get_workspace.quota`) | `429 quota_exceeded` with `metric: "pdf"`, `billed: false`, `upgradeUrl`. Sync render charges 1 on success; batch settles only successful items; failures release reservations. |
 | Email quota | Monthly workspace quota (`get_workspace.quota`) | `429 quota_exceeded` with `metric: "email"`, `billed: false`, `upgradeUrl`. A message with N attachments reserves N PDF + 1 email; commits on successful send; releases on synchronous failure/attachment failure. A hard bounce after acceptance does not refund. |
@@ -61,7 +62,7 @@ Quota is reserved per request (`quota_reservations` with a TTL) and settled/rele
 | Bind `#if` nesting | ≤ 8 levels | Bound string default cap 1 KiB; image `src` up to 512 KiB. |
 | Scene elements | ≤ 2,000 top-level per page; ≤ 5,000 total recursive; depth ≤ 12 | Engine static checks. |
 | Inline `data:image` in saved scene | ≤ 4 KiB | Prefer `builtin:` / existing `asset:<sha256>`; larger inline data is forbidden in saved templates. |
-| Workspace template assets | ≤ 5 MiB (SVG ≤ 1 MiB, ≤ 40 MP) | Uploaded/confirmed in the console only; not available on `/api/v1/*` or MCP. |
+| Workspace template assets | ≤ 5 MiB (SVG ≤ 1 MiB, ≤ 40 MP) | Upload/confirm available on console and Open API/MCP (`templates:write`, 120 s PUT TTL, 30 req/min/ws, domain-separated API AAD, `previewUrl` omitted on `/api/v1`); deleting (`DELETE /api/templates/assets/{sha256}`) and binary preview proxy remain console-only. |
 | Remote images in render data | ≤ 20 unique URLs per request | Remote fetch is off by default; requires an allowlist and HTTPS. |
 | Draft versions per template | 1 `draft` at a time | Second create → `409 draft_already_exists`; only `draft` versions accept `PUT` (`409 template_version_not_draft`). |
 | Version list | ≤ 25 latest versions, no pagination cursor | Response includes `"limit": 25` and `hasDraft`. Order: draft first, then version number desc, created time desc. |

@@ -1,4 +1,4 @@
-# MCP Tools — All 26
+# MCP Tools — All 28
 
 > **When to read this:** when calling PDFPost through the hosted MCP server (`mcp__pdfpost__<tool>`), checking a tool's parameters/defaults/limits, deciding between two similar tools, or reading tool results and errors. For transport/client setup, see [mcp-connection.md](mcp-connection.md). For raw HTTP, see [open-api-endpoints.md](open-api-endpoints.md).
 
@@ -6,12 +6,12 @@
 
 - Server: `serverInfo` = `{name: "pdfpost-mcp", title: "PDFPost", version: "0.1.0"}`, website `https://pdfpost.app`. The server also sends MCP `instructions` summarizing the draft-only boundary and workflows (visible in `initialize` results in most clients).
 - Tool names have no prefix on the wire: `get_workspace`, `render_pdf`, etc. Most harnesses display them as **`mcp__pdfpost__<tool>`** (e.g. `mcp__pdfpost__render_pdf`), where `pdfpost` is the MCP server name configured by the client (`serverName: pdfpost`, `mcpServers.pdfpost`, `[mcp_servers.pdfpost]`). The underlying tool name is always the bare name.
-- All 26 tools map 1:1 to the 26 Open API endpoints. Each sends `Authorization: Bearer <key>`, `Accept: application/json` (except stream render, `application/pdf`), `X-PDFPost-Source: mcp`, `User-Agent: PDFPost-MCP/0.1.0`. The client never sets `X-PDFPost-Source` or the key in tool arguments.
+- All 28 tools map 1:1 to the 28 Open API endpoints. Each sends `Authorization: Bearer <key>`, `Accept: application/json` (except stream render, `application/pdf`), `X-PDFPost-Source: mcp`, `User-Agent: PDFPost-MCP/0.1.0`. The client never sets `X-PDFPost-Source` or the key in tool arguments.
 - **Strict input schemas**: every tool uses a strict Zod object. Unknown arguments, missing required fields, wrong types, and out-of-range values are rejected by the MCP SDK **before** any upstream call (the call returns `isError: true`). Optional fields are `.optional()` only, **not nullable** — omit an optional field rather than sending `null`, except `computed` (explicitly `object | null`) and fields noted as nullable.
 - Common scalar limits: IDs (`templateId`, `versionId`, `emailTemplateId`, `jobId`, etc.) 1..=128 chars; `limit` 1..=100; `idempotencyKey` 1..=128; `batchToken` 1..=8192; `q` ≤ 512; `cursor` ≤ 2048; `tz` ≤ 64; `locale` ≤ 32; `schemaVersion` 1..=10; `filename` limits per tool.
 - Idempotent retries: pass `idempotencyKey` on `render_pdf`, `render_pdf_batch`, `deliver_email`, `deliver_email_batch`, and reuse the exact same key + arguments. The MCP server does **not** auto-retry upstream calls.
 - Read tools (`get_*`, `list_*`, `validate_render`) have annotations `readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true`; write tools have `readOnlyHint: false, destructiveHint: false, openWorldHint: true`; only `update_pdf_template_draft` / `update_email_template_draft` set `idempotentHint: true`. `preview_pdf_template_version` is `readOnlyHint: false` because it writes an audit log.
-- No tool can publish, enable, disable, delete, duplicate, or edit template metadata/routing; no tool can create keys/workspaces/assets. See "Draft-only boundary" in [SKILL.md](../SKILL.md).
+- No tool can publish, enable, disable, delete, duplicate, delete workspace assets, or edit template metadata/routing; no tool can create keys/workspaces. Persistent template assets (`asset:<sha256>`) can be uploaded/confirmed with `templates:write`. See "Draft-only boundary" in [SKILL.md](../SKILL.md).
 
 ## Master table
 
@@ -27,22 +27,24 @@
 | 8 | `create_pdf_template_version` | `POST /templates/{id}/versions` | `templates:write` | Create draft version: direct `layout` or clone `sourceVersionId` |
 | 9 | `update_pdf_template_draft` | `PUT /templates/{id}/versions/{version_id}` | `templates:write` | Full-replacement update of a `draft` version |
 | 10 | `preview_pdf_template_version` | `POST /templates/{id}/versions/{version_id}/preview` | `templates:read` | SVG preview (0 PDF quota, 30/hour) |
-| 11 | `get_pdf_template_logs` | `GET /templates/{id}/logs` | `logs:read` | Recent PDF template audit logs (≤100) |
-| 12 | `list_email_templates` | `GET /email-templates` | `templates:read` + Pro+ | Discover email templates (default `status=enabled`) |
-| 13 | `get_email_template` | `GET /email-templates/{id}` | `templates:read` + Pro+ | Metadata, routing summary, merged `inputSchema`, attachments |
-| 14 | `create_email_template` | `POST /email-templates` | `templates:write` + Pro+ | Create unlaunched email template + initial draft |
-| 15 | `list_email_template_versions` | `GET /email-templates/{id}/versions` | `templates:read` + Pro+ | Latest ≤25 email versions |
-| 16 | `get_email_template_version` | `GET /email-templates/{id}/versions/{version_id}` | `templates:read` + Pro+ | Full email version content |
-| 17 | `create_email_template_version` | `POST /email-templates/{id}/versions` | `templates:write` + Pro+ | Create email draft version (direct or clone) |
-| 18 | `update_email_template_draft` | `PUT /email-templates/{id}/versions/{version_id}` | `templates:write` + Pro+ | Full-replacement update of an email `draft` version |
-| 19 | `get_email_template_logs` | `GET /email-templates/{id}/logs` | `logs:read` + Pro+ | Recent email logs (≤100, recipients masked) |
-| 20 | `validate_render` | `POST /validate` | `render` **or** `templates:read` | Zero-charge dry-run validation (object or array; keep the request body under the effective ~2 MiB API limit) |
-| 21 | `create_render_batch_token` | `POST /render/batch-token` | `render` | Temporary WebP upload slots (`image/webp`, ≤512 KiB, ≤200) |
-| 22 | `render_pdf` | `POST /render` | `render` | Sync single PDF; default `output:"stream"` embedded PDF, or `"artifact"` URL |
-| 23 | `render_pdf_batch` | `POST /render/batch` | `render` | Async batch render → `202` + `jobId` → ZIP |
-| 24 | `deliver_email` | `POST /deliver` | `email` + Pro+ | Async single email delivery → `202` + `jobId` |
-| 25 | `deliver_email_batch` | `POST /deliver/batch` | `email` + Pro+ | Async batch email delivery → `202` + `jobId` |
-| 26 | `get_job` | `GET /jobs/{job_id}` | `render` / `email` by `jobType` | Poll render/delivery jobs; errors, billing, download URL |
+| 11 | `create_pdf_template_asset_upload_token` | `POST /templates/assets/upload-token` | `templates:write` | Step 1 of 2: signed PUT slot for persistent template asset (PNG/JPG/GIF/WebP ≤5 MiB, SVG ≤1 MiB; 30/min/ws) |
+| 12 | `confirm_pdf_template_asset_upload` | `POST /templates/assets/confirm` | `templates:write` | Step 2 of 2: verify, dedupe & persist as `asset:<sha256>` (delete stays console-only) |
+| 13 | `get_pdf_template_logs` | `GET /templates/{id}/logs` | `logs:read` | Recent PDF template audit logs (≤100) |
+| 14 | `list_email_templates` | `GET /email-templates` | `templates:read` + Pro+ | Discover email templates (default `status=enabled`) |
+| 15 | `get_email_template` | `GET /email-templates/{id}` | `templates:read` + Pro+ | Metadata, routing summary, merged `inputSchema`, attachments |
+| 16 | `create_email_template` | `POST /email-templates` | `templates:write` + Pro+ | Create unlaunched email template + initial draft |
+| 17 | `list_email_template_versions` | `GET /email-templates/{id}/versions` | `templates:read` + Pro+ | Latest ≤25 email versions |
+| 18 | `get_email_template_version` | `GET /email-templates/{id}/versions/{version_id}` | `templates:read` + Pro+ | Full email version content |
+| 19 | `create_email_template_version` | `POST /email-templates/{id}/versions` | `templates:write` + Pro+ | Create email draft version (direct or clone) |
+| 20 | `update_email_template_draft` | `PUT /email-templates/{id}/versions/{version_id}` | `templates:write` + Pro+ | Full-replacement update of an email `draft` version |
+| 21 | `get_email_template_logs` | `GET /email-templates/{id}/logs` | `logs:read` + Pro+ | Recent email logs (≤100, recipients masked) |
+| 22 | `validate_render` | `POST /validate` | `render` **or** `templates:read` | Zero-charge dry-run validation (object or array; keep the request body under the effective ~2 MiB API limit) |
+| 23 | `create_render_batch_token` | `POST /render/batch-token` | `render` | Temporary WebP upload slots (`image/webp`, ≤512 KiB, ≤200) |
+| 24 | `render_pdf` | `POST /render` | `render` | Sync single PDF; default `output:"stream"` embedded PDF, or `"artifact"` URL |
+| 25 | `render_pdf_batch` | `POST /render/batch` | `render` | Async batch render → `202` + `jobId` → ZIP |
+| 26 | `deliver_email` | `POST /deliver` | `email` + Pro+ | Async single email delivery → `202` + `jobId` |
+| 27 | `deliver_email_batch` | `POST /deliver/batch` | `email` + Pro+ | Async batch email delivery → `202` + `jobId` |
+| 28 | `get_job` | `GET /jobs/{job_id}` | `render` / `email` by `jobType` | Poll render/delivery jobs; errors, billing, download URL |
 
 ## Workspace and overview
 
@@ -172,6 +174,25 @@ Only `draft` versions are writable (`409 template_version_not_draft` otherwise).
 | `data` | object? | no | Single JSON object; omitted → version `sampleData`, then generated sample |
 
 Returns `{requestId, versionId, pages:[{page, svg, widthPt, heightPt}], totalPages, truncated, warnings, renderMs}`. Pure CPU SVG, 0 PDF quota, **30/hour/workspace**, writes an audit log. Inline `override` is not exposed on the MCP tool. `truncated` at 30 pages. Not a PDF render.
+
+## Persistent PDF template assets (`templates:write`)
+
+### `create_pdf_template_asset_upload_token`
+
+| Param | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `contentType` | `"image/png" \| "image/jpeg" \| "image/gif" \| "image/webp" \| "image/svg+xml"` | yes | Strict enum |
+| `contentLength` | int (1..=5242880) | yes | Exact byte length; SVG is capped at 1,048,576 bytes server-side (`413 asset_too_large`) |
+
+Step 1 of 2 (**30 requests/min/workspace**; no plan gate). Returns `{uploadUrl, method: "PUT", requiredHeaders, uploadToken, stagingKey, maxBytes, expiresInSecs: 120, expiresAt}`. `PUT` raw bytes to `uploadUrl` with the exact `requiredHeaders` within 120 s, then call `confirm_pdf_template_asset_upload`. Tokens use a domain-separated API AAD and cannot be confirmed on console routes.
+
+### `confirm_pdf_template_asset_upload`
+
+| Param | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `uploadToken` | string (1..=8192) | yes | Opaque token from `create_pdf_template_asset_upload_token` |
+
+Step 2 of 2. Validates token ownership (`workspace_id` + `api_key:<keyId>`), staging byte length, magic bytes, dimensions/SVG safety, promotes to persistent R2 (`assets/{ws}/{sha256}.{ext}`) with per-workspace SHA-256 deduplication, and returns `{assetRef: "asset:<sha256>", sha256, mimeType, byteSize, width, height, deduplicated}`. Console-only `previewUrl` is omitted on `/api/v1`. Asset deletion remains console-only.
 
 ## Email template reads (Pro+)
 
@@ -379,4 +400,4 @@ Scope is enforced by `jobType`: `batch_render` needs `render`; `single_deliver`/
 | Timeout | Client-defined | 60 s default upstream timeout (`PDFPOST_MCP_UPSTREAM_TIMEOUT_MS`, 5 s–600 s) |
 | Error surface | JSON body + HTTP status | `isError: true` + structured content + hint (except HTTP-layer 401/403/405/500) |
 
-> The 26 tools map 1:1 to the 26 Open API endpoints.
+> The 28 tools map 1:1 to the 28 Open API endpoints.

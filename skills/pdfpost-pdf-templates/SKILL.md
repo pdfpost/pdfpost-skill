@@ -228,9 +228,7 @@ Details: [references/liquid-bindings.md](references/liquid-bindings.md), [refere
   `tmp:{batchId}/{fileId}.webp` + `batchToken`; `asset:`, `builtin:`, `data:`, `https:` →
   `400 temp_asset_protocol_forbidden`. Preview (Standard) accepts `asset:`/`builtin:`/`data:`/`tmp:`/allow-listed
   `https:` in preview data; `/api/public/render` accepts only `data:`/`builtin:`.
-- **Workspace image upload is console-only.** Open API/MCP cannot upload assets. In API-authored templates use
-  `builtin:...` (`builtin:common/logo.svg`, `builtin:certificate/assets/seal.svg`, `builtin:certificate/assets/border.svg`,
-  `builtin:ticket/assets/barcode.svg`, `builtin:card/logo.svg`) or an existing `asset:<sha256>`.
+- **Persistent workspace image upload is available on Open API / MCP (`templates:write`, 30 req/min/ws).** Call `POST /api/v1/templates/assets/upload-token` (MCP `create_pdf_template_asset_upload_token`) with `{ contentType, contentLength }`, `PUT` raw bytes to `uploadUrl` with exact `requiredHeaders` (120 s TTL), then call `POST /api/v1/templates/assets/confirm` (MCP `confirm_pdf_template_asset_upload`) to receive `assetRef` (`asset:<sha256>`). Deleting (`DELETE /api/templates/assets/{sha256}`) and preview-proxying (`GET /api/templates/assets/{sha256}`) remain console-only. You can also reference `builtin:...` (`builtin:common/logo.svg`, `builtin:certificate/assets/seal.svg`, `builtin:certificate/assets/border.svg`, `builtin:ticket/assets/barcode.svg`, `builtin:card/logo.svg`).
 - Dynamic per-render images (photo/signature) are uploaded as static WebP ≤ 512 KiB via
   `POST /api/v1/render/batch-token` (MCP `create_render_batch_token`; 1..=200 files, `image/webp`, exact
   `contentLength`) and referenced as `tmp:{batchId}/{fileId}.webp` in `data` with the returned `batchToken`.
@@ -291,7 +289,7 @@ Full limits, error codes, causes, and fixes: [references/validation-and-limits.m
   `0`, `NaN`, blank strings, `"false"`, `[]`, `{}` are falsy; `"0"` is truthy). `computed` uses its own independent
   local `truthy`. `""` for a required `string` is accepted (present); `""` for other types means missing.
 - **`columns[].cell` is bound per row, not at page level**; don't put `{{ _index }}` or row fields in `header`/`data`.
-  **`asset:` refs must already exist** in the workspace or save fails `400 asset_not_found` (upload is console-only).
+  **`asset:` refs must already exist** in the workspace or save fails `400 asset_not_found` (upload via Open API/MCP `templates:write` or the console first).
   **Liquid `and`/`or` have equal precedence and are right-associative**, and parentheses are forbidden outside `for`
   ranges; put complex arithmetic/aggregations in `computed`.
 

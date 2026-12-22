@@ -22,18 +22,20 @@ commit real keys). Console: `https://dash.pdfpost.app`. All IDs below are fake e
 | 7 | `GET /templates/{id}/versions/{version_id}` | `get_pdf_template_version` | `templates:read` | read |
 | 8 | `PUT /templates/{id}/versions/{version_id}` | `update_pdf_template_draft` | `templates:write` | replaces draft content |
 | 9 | `POST /templates/{id}/versions/{version_id}/preview` | `preview_pdf_template_version` | `templates:read` | SVG only, 0 quota, 30/h/ws |
-| 10 | `POST /validate` | `validate_render` | `render` or `templates:read` | 0 quota; requires enabled+active |
-| 11 | `POST /render/batch-token` | `create_render_batch_token` | `render` | sets up `tmp:` images |
-| 12 | `POST /render` | `render_pdf` | `render` | 1 quota; requires enabled+active |
-| 13 | `POST /render/batch` | `render_pdf_batch` | `render` | 202 + ZIP; requires enabled+active |
-| 14 | `GET /jobs/{job_id}` | `get_job` | `render` (email jobs need `email`) | poll batch |
+| 10 | `POST /templates/assets/upload-token` | `create_pdf_template_asset_upload_token` | `templates:write` | step 1 of 2: persistent `asset:<sha256>` upload slot (30/min/ws) |
+| 11 | `POST /templates/assets/confirm` | `confirm_pdf_template_asset_upload` | `templates:write` | step 2 of 2: verify & persist `asset:<sha256>` |
+| 12 | `POST /validate` | `validate_render` | `render` or `templates:read` | 0 quota; requires enabled+active |
+| 13 | `POST /render/batch-token` | `create_render_batch_token` | `render` | sets up `tmp:` images |
+| 14 | `POST /render` | `render_pdf` | `render` | 1 quota; requires enabled+active |
+| 15 | `POST /render/batch` | `render_pdf_batch` | `render` | 202 + ZIP; requires enabled+active |
+| 16 | `GET /jobs/{job_id}` | `get_job` | `render` (email jobs need `email`) | poll batch |
 
 Console-only PDF-template operations (console host `https://dash.pdfpost.app`, session cookie +
 CSRF; not available via `/api/v1/*` or MCP): `PATCH/DELETE /api/templates/{id}`,
 `POST /api/templates/{id}/enable|disable|duplicate`, `POST /api/templates/{id}/versions/{vid}/publish`
 and `/create-draft`, `DELETE /api/templates/{id}/versions/{vid}`, `GET .../versions/{vid}/diff`,
 `POST .../versions/{vid}/validate` (console dry run), `POST .../versions/{vid}/preview` (console
-preview; supports PDF + inline `override`), and `/api/templates/assets/*`. The Open API exposes
+preview; supports PDF + inline `override`), and `GET`/`DELETE /api/templates/assets/{sha256}`. The Open API exposes
 neither these operations nor their `/api/v1/*` equivalents (`404`/`405`).
 
 Useful response fields:

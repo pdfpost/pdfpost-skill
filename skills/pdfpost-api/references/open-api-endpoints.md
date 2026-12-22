@@ -1,4 +1,4 @@
-# Open API Endpoints (`/api/v1/*`) — All 26
+# Open API Endpoints (`/api/v1/*`) — All 28
 
 > **When to read this:** when you need the raw HTTP contract for any PDFPost endpoint: method, path, scope, plan gate, query/body parameters with types and constraints, response shape, headers, pagination, and request/response examples for validate, render, batch-token, batch render, deliver, deliver batch, and jobs. For MCP tool names and defaults, see [mcp-tools.md](mcp-tools.md).
 
@@ -14,7 +14,7 @@
 | Rate limit errors | `429` also includes `Retry-After` when `retryAfterSecs` is present |
 | Scopes | 7 scopes; `workspace:read` always included. Per-endpoint mapping below and in [auth-and-scopes.md](auth-and-scopes.md) |
 | Plan gates | Email template endpoints + `POST /deliver*` require Pro/Business (`allowEmailDelivery`); Free → `403 plan_email_not_supported` |
-| Writes | **Draft-only**: create templates (unlaunched + initial draft) and create/update draft versions. No publish/enable/disable/delete/duplicate/routing edits on `/api/v1/*` |
+| Writes | **Draft-only + persistent asset upload**: create templates (unlaunched + initial draft), create/update draft versions, and upload/confirm persistent R2 template assets (`templates:write`). No publish/enable/disable/delete/duplicate/asset-delete/routing edits on `/api/v1/*` |
 
 > **Unknown fields**: API request structs are serde structs without `deny_unknown_fields`, so a misspelled or unsupported field (for example `outputMode`, `filenameRule` on sync render, `savePath`) is generally **ignored**, not rejected. MCP tools use strict Zod schemas and reject unknown arguments. Always check field names against this document.
 
@@ -22,7 +22,7 @@
 
 > **Request body size**: the documented batch payload limit is 32 MiB and the MCP transport allows 36 MiB, but the Open API server currently enforces a default **2 MiB** JSON body limit. Any request body above ~2 MiB is rejected with HTTP `413` before the handler runs (MCP surfaces `http_413`). Keep `data`/`recipients` payloads small and split large batches; the 32 MiB figure is not currently reachable through the API.
 
-## Master table — 26 endpoints
+## Master table — 28 endpoints
 
 | # | Method | Path | Scope | Plan | Purpose |
 | :---: | --- | --- | --- | :---: | --- |
@@ -37,21 +37,23 @@
 | 9 | GET | `/templates/{id}/versions/{version_id}` | `templates:read` | any | Full PDF version content (`layout`, `variables`, `computed`, `sampleData`, ...) |
 | 10 | PUT | `/templates/{id}/versions/{version_id}` | `templates:write` | any | Replace a PDF **draft** version (only `draft`) |
 | 11 | POST | `/templates/{id}/versions/{version_id}/preview` | `templates:read` | any | Pure-SVG preview (no PDF, no quota, 30/hour) |
-| 12 | POST | `/validate` | `render` **or** `templates:read` | any | Zero-charge dry-run validation (object or array) |
-| 13 | POST | `/render/batch-token` | `render` | any | Issue temporary WebP upload slots (`image/webp` only, ≤512 KiB) |
-| 14 | POST | `/render` | `render` | any | Synchronous single PDF; `output: "stream"` (default) or `"artifact"` |
-| 15 | POST | `/render/batch` | `render` | any | Asynchronous JSON-array batch render → ZIP (`202`) |
-| 16 | GET | `/jobs/{job_id}` | `render` for `batch_render`; `email` for `single_deliver`/`batch_deliver` | delivery needs Pro+ to create | Async job status, progress, errors, billing, download URL |
-| 17 | GET | `/email-templates` | `templates:read` | Pro+ | Discover email templates (default `status=enabled`) |
-| 18 | POST | `/email-templates` | `templates:write` | Pro+ | Create an unlaunched email template + initial draft (`201`) |
-| 19 | GET | `/email-templates/{id}` | `templates:read` | Pro+ | Email template detail: routing summary, merged `inputSchema`, attachments, metrics |
-| 20 | GET | `/email-templates/{id}/logs` | `logs:read` | Pro+ | Recent email template audit logs (≤100, recipients masked) |
-| 21 | GET | `/email-templates/{id}/versions` | `templates:read` | Pro+ | Email version list (≤25, draft first) |
-| 22 | POST | `/email-templates/{id}/versions` | `templates:write` | Pro+ | Create email draft version: direct content or clone (`201`) |
-| 23 | GET | `/email-templates/{id}/versions/{version_id}` | `templates:read` | Pro+ | Full email version content |
-| 24 | PUT | `/email-templates/{id}/versions/{version_id}` | `templates:write` | Pro+ | Replace an email **draft** version (only `draft`) |
-| 25 | POST | `/deliver` | `email` | Pro+ | Single high-priority async email delivery (`202`) |
-| 26 | POST | `/deliver/batch` | `email` | Pro+ | Batch async email delivery (`202`) |
+| 12 | POST | `/templates/assets/upload-token` | `templates:write` | any | Step 1 of 2: presign 120 s PUT slot for persistent template asset (`asset:<sha256>`) |
+| 13 | POST | `/templates/assets/confirm` | `templates:write` | any | Step 2 of 2: verify, dedupe & promote template asset to persistent R2 |
+| 14 | POST | `/validate` | `render` **or** `templates:read` | any | Zero-charge dry-run validation (object or array) |
+| 15 | POST | `/render/batch-token` | `render` | any | Issue temporary WebP upload slots (`image/webp` only, ≤512 KiB) |
+| 16 | POST | `/render` | `render` | any | Synchronous single PDF; `output: "stream"` (default) or `"artifact"` |
+| 17 | POST | `/render/batch` | `render` | any | Asynchronous JSON-array batch render → ZIP (`202`) |
+| 18 | GET | `/jobs/{job_id}` | `render` for `batch_render`; `email` for `single_deliver`/`batch_deliver` | delivery needs Pro+ to create | Async job status, progress, errors, billing, download URL |
+| 19 | GET | `/email-templates` | `templates:read` | Pro+ | Discover email templates (default `status=enabled`) |
+| 20 | POST | `/email-templates` | `templates:write` | Pro+ | Create an unlaunched email template + initial draft (`201`) |
+| 21 | GET | `/email-templates/{id}` | `templates:read` | Pro+ | Email template detail: routing summary, merged `inputSchema`, attachments, metrics |
+| 22 | GET | `/email-templates/{id}/logs` | `logs:read` | Pro+ | Recent email template audit logs (≤100, recipients masked) |
+| 23 | GET | `/email-templates/{id}/versions` | `templates:read` | Pro+ | Email version list (≤25, draft first) |
+| 24 | POST | `/email-templates/{id}/versions` | `templates:write` | Pro+ | Create email draft version: direct content or clone (`201`) |
+| 25 | GET | `/email-templates/{id}/versions/{version_id}` | `templates:read` | Pro+ | Full email version content |
+| 26 | PUT | `/email-templates/{id}/versions/{version_id}` | `templates:write` | Pro+ | Replace an email **draft** version (only `draft`) |
+| 27 | POST | `/deliver` | `email` | Pro+ | Single high-priority async email delivery (`202`) |
+| 28 | POST | `/deliver/batch` | `email` | Pro+ | Batch async email delivery (`202`) |
 
 > Scope gate details: `POST /validate` accepts either `render` or `templates:read`; `POST /preview` needs `templates:read`; `GET /jobs/{id}` authenticates with either `render` or `email`, then requires the scope matching the job's `jobType` (`403 insufficient_scope` with that scope otherwise).
 
@@ -347,6 +349,59 @@ Body (may be `{}`):
 Pure-CPU SVG preview; **0 PDF quota**; limited to **30 runs/hour/workspace** (`429 preview_rate_limit_exceeded`); writes an audit log (source + `apiKeyPrefix`); does not require the template to be enabled/published (works on drafts). Not a substitute for `POST /render`.
 
 Response `200`: `{ requestId, versionId, pages: [{page, svg, widthPt, heightPt}], totalPages, truncated, warnings, renderMs }`. Pages are truncated at 30 (`truncated: true`).
+
+### 11a. `POST /api/v1/templates/assets/upload-token` — `templates:write`
+
+Step 1 of 2 for uploading a persistent workspace template asset (`asset:<sha256>`). Shares the R2 `tmp/assets/` two-step pipeline with the console, with a domain-separated API AAD (`pdfpost_template_asset_upload_api_v1`) bound to `(workspace_id, api_key:<keyId>)`. No plan gate (Free allowed). Rate limit: workspace RPM + **30 requests/min/workspace** (`429 rate_limit_exceeded` with `retryAfterSecs`).
+
+Body:
+
+```json
+{
+  "contentType": "image/png",
+  "contentLength": 12480
+}
+```
+
+Allowed MIME types and size caps: `image/png`, `image/jpeg`, `image/gif`, `image/webp` (`1..=5242880` B / 5 MiB); `image/svg+xml` (`1..=1048576` B / 1 MiB). Over cap → `413 asset_too_large`; invalid MIME or 0 bytes → `400 asset_invalid_format`; R2 unconfigured → `503 asset_storage_not_configured`.
+
+Response `200`:
+
+```json
+{
+  "uploadUrl": "https://<r2-presigned-put>",
+  "method": "PUT",
+  "requiredHeaders": {
+    "content-type": "image/png",
+    "content-length": "12480"
+  },
+  "uploadToken": "<opaque-aead-token>",
+  "stagingKey": "tmp/assets/ws7kM2pQ9xR4/abc12345678.png",
+  "maxBytes": 5242880,
+  "expiresInSecs": 120,
+  "expiresAt": "2026-12-22T11:12:00Z"
+}
+```
+
+### 11b. `POST /api/v1/templates/assets/confirm` — `templates:write`
+
+Step 2 of 2. After `PUT <uploadUrl>` with the exact `requiredHeaders`, call this endpoint with `{ "uploadToken": "..." }`. Server verifies token AAD/expiry/ownership (`workspace_id` + `api_key:<keyId>`), exact byte length, magic bytes, pixel dimensions (≤ 40 MP incl. WebP), and SVG safety, conditionally copies (`ETag`) to `assets/{ws}/{sha256}.{ext}`, deletes the staging object, and upserts `pdf_template_assets` (`created_by = api_key:<keyId>`, deduplicated per workspace).
+
+Response `200` (console-only `previewUrl` is **omitted** on `/api/v1`):
+
+```json
+{
+  "assetRef": "asset:3f91c8a290b7d1e4f5a6c7b8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8",
+  "sha256": "3f91c8a290b7d1e4f5a6c7b8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8",
+  "mimeType": "image/png",
+  "byteSize": 12480,
+  "width": 640,
+  "height": 240,
+  "deduplicated": false
+}
+```
+
+Errors: `400 asset_invalid_format`, `400 asset_upload_token_invalid` (expired, tampered, wrong channel, or wrong key/workspace), `400 asset_upload_not_found`, `413 asset_too_large`, `503 asset_storage_not_configured`. Asset deletion (`DELETE /api/templates/assets/{sha256}`) and binary preview proxy (`GET /api/templates/assets/{sha256}`) remain console-only.
 
 ---
 

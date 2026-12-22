@@ -1,11 +1,11 @@
 ---
 name: pdfpost-api
-description: Call the PDFPost Open API (/api/v1) and hosted MCP server (26 endpoints / 26 tools). Use when connecting a harness to PDFPost MCP, authenticating with ppk_ API keys and scopes, discovering templates and reading inputSchema, validating or rendering PDFs (stream or artifact), batch rendering, delivering email with rendered PDF attachments, polling jobs, authoring drafts, or handling idempotency, rate limits, quotas, plan limits, errors, and retries. Includes MCP configs for DeepSeek Harness, Claude Code, Codex CLI, Cursor, VS Code, Cline, Windsurf/Devin, plus copy-ready HTTP and JSON-RPC examples.
+description: Call the PDFPost Open API (/api/v1) and hosted MCP server (28 endpoints / 28 tools). Use when connecting a harness to PDFPost MCP, authenticating with ppk_ API keys and scopes, discovering templates and reading inputSchema, uploading persistent template image assets (asset:<sha256>), validating or rendering PDFs (stream or artifact), batch rendering, delivering email with rendered PDF attachments, polling jobs, authoring drafts, or handling idempotency, rate limits, quotas, plan limits, errors, and retries. Includes MCP configs for DeepSeek Harness, Claude Code, Codex CLI, Cursor, VS Code, Cline, Windsurf/Devin, plus copy-ready HTTP and JSON-RPC examples.
 ---
 
 # PDFPost API & MCP
 
-This is the operational skill for PDFPost's **Open API** (`https://api.pdfpost.app/api/v1`, 26 endpoints) and **hosted MCP server** (`https://mcp.pdfpost.app/api/mcp`, the same 26 capabilities as tools). Both are authenticated with one `ppk_...` API key and enforce the same scopes, plan gates, quotas, and limits.
+This is the operational skill for PDFPost's **Open API** (`https://api.pdfpost.app/api/v1`, 28 endpoints) and **hosted MCP server** (`https://mcp.pdfpost.app/api/mcp`, the same 28 capabilities as tools). Both are authenticated with one `ppk_...` API key and enforce the same scopes, plan gates, quotas, and limits.
 
 - Authoring a **PDF template's scene JSON** (`layout`, elements, variables, computed, controlled Liquid bindings, assets)? Read [pdfpost-pdf-templates](../pdfpost-pdf-templates/SKILL.md).
 - Authoring **email content, merged variables, attachments, or routing**? Read [pdfpost-email-templates](../pdfpost-email-templates/SKILL.md).
@@ -25,12 +25,12 @@ Do **not** use this skill to invent template layouts or email bodies: use the tw
 
 | Surface | Use for | Auth | Notes |
 | --- | --- | --- | --- |
-| **Hosted MCP** `POST https://mcp.pdfpost.app/api/mcp` (alias `/mcp`) | Agent harnesses and tool-calling agents (recommended) | `Authorization: Bearer ppk_...` (fallback `X-PDFPost-API-Key`) | Streamable HTTP, stateless JSON, no SSE, no OAuth, no stdio. 26 tools, usually named `mcp__pdfpost__<tool>`. |
-| **Open API** `https://api.pdfpost.app/api/v1` | Raw HTTP, scripts, non-MCP automation, or when the key must not pass through the hosted MCP layer | `Authorization: Bearer ppk_...` | Same 26 capabilities and limits. No CORS/browser-session layer; do not call it from browser JS with cookies. |
-| **Console** `https://dash.pdfpost.app` | Creating/revoking API keys, publishing/enabling/disabling/deleting/duplicating templates, routing binding, mail channels/rules, workspace image assets, test sends, billing | Console session (cookie + CSRF + RBAC) | **Console-only actions are not available on `/api/v1/*` or MCP.** Never use console cookies for API/MCP calls. |
+| **Hosted MCP** `POST https://mcp.pdfpost.app/api/mcp` (alias `/mcp`) | Agent harnesses and tool-calling agents (recommended) | `Authorization: Bearer ppk_...` (fallback `X-PDFPost-API-Key`) | Streamable HTTP, stateless JSON, no SSE, no OAuth, no stdio. 28 tools, usually named `mcp__pdfpost__<tool>`. |
+| **Open API** `https://api.pdfpost.app/api/v1` | Raw HTTP, scripts, non-MCP automation, or when the key must not pass through the hosted MCP layer | `Authorization: Bearer ppk_...` | Same 28 capabilities and limits. No CORS/browser-session layer; do not call it from browser JS with cookies. |
+| **Console** `https://dash.pdfpost.app` | Creating/revoking API keys, publishing/enabling/disabling/deleting/duplicating templates, routing binding, mail channels/rules, workspace asset deletion/preview proxy, test sends, billing | Console session (cookie + CSRF + RBAC) | **Console-only actions are not available on `/api/v1/*` or MCP.** Never use console cookies for API/MCP calls. |
 | **Public anonymous** `/api/public/*` | Website template library previews and trial render (5 endpoints; 60 rpm/IP, render 20 rpm/IP) | None | Not for workspace data. Not covered by this skill. |
 
-Not offered anywhere in the API/MCP: OAuth, stdio/local npm client, `savePath`, `includePdfBase64`, `/api/artifacts`, CSV batch, or workspace asset upload.
+Not offered anywhere in the API/MCP: OAuth, stdio/local npm client, `savePath`, `includePdfBase64`, `/api/artifacts`, CSV batch, or workspace asset deletion/binary preview proxy.
 
 ## Quick connect (MCP)
 
@@ -81,7 +81,7 @@ DeepSeek Harness (full block):
 | `render` | `POST /render`, `/render/batch`, `/render/batch-token`, `POST /validate` (also accepts `templates:read`), `GET /jobs/{id}` for `batch_render` |
 | `email` | `POST /deliver`, `/deliver/batch`, `GET /jobs/{id}` for `single_deliver`/`batch_deliver` |
 | `templates:read` | PDF/email template lists, details, version lists/contents, SVG preview, and `POST /validate` |
-| `templates:write` | Create PDF/email templates, create/update draft versions (drafts only) |
+| `templates:write` | Create PDF/email templates, create/update draft versions (drafts only), upload/confirm persistent R2 template assets (`asset:<sha256>`) |
 | `logs:read` | `GET /templates/{id}/logs`, `GET /email-templates/{id}/logs` |
 
 - **Plan gating**: email template endpoints (`GET/POST /email-templates*`, versions, logs) and `POST /deliver*` require Pro or Business (`allowEmailDelivery = true`); Free returns `403 plan_email_not_supported` with `upgradeUrl` and cannot create an `email`-scoped key. A key that already has `email` survives a downgrade but email endpoints stay blocked. Template reads, PDF render/validate, previews, workspace, and overview are not plan-gated (quota and template count apply).
@@ -161,12 +161,13 @@ Always fetch the current version first and send the complete intended state. `cr
 | Create a draft version / update a draft version | Yes (drafts only) | Yes |
 | Publish a draft, enable/disable, delete, duplicate | **No** (`404`/`405`; no tools) | Yes |
 | Change template metadata (`PATCH`), routing binding after create, channels/rules | **No** | Yes |
-| Create/revoke API keys, workspaces, members, upload workspace assets | **No** | Yes |
+| Create/revoke API keys, workspaces, members, delete/preview-proxy workspace assets | **No** | Yes |
+| Upload/confirm persistent template assets (`asset:<sha256>`) | Yes (`templates:write`, 30 req/min/ws) | Yes |
 | Test-send email / preview test delivery | **No** | Yes |
 | Validate data, render, batch, deliver, poll jobs | Yes | Yes |
 
 - `POST /templates` and `POST /email-templates` always create `status:"unlaunched"`, `enabled:false`, `activeVersionId:null` — never published/enabled.
-- There is no `DELETE`/`PATCH`/`enable`/`disable`/`duplicate` for templates or versions, no `publish`/`create-draft`/`diff`/`validate` version routes, no routing metadata edit, and no asset-pool or CSV-batch routes on `/api/v1/*`. Those paths return `404`/`405`.
+- There is no `DELETE`/`PATCH`/`enable`/`disable`/`duplicate` for templates or versions, no `publish`/`create-draft`/`diff`/`validate` version routes, no routing metadata edit, no asset deletion (`DELETE /api/templates/assets/{sha256}`) or binary preview proxy (`GET /api/templates/assets/{sha256}`), and no CSV-batch routes on `/api/v1/*`. Those paths return `404`/`405`.
 - Drafts never render or deliver. Rendering/validation requires `enabled = true` + `active_version_id`; delivery requires the same for the email template and every attachment PDF template.
 - `preview` works for drafts and published versions (it does not require `enabled`), but it is SVG-only.
 
@@ -206,7 +207,7 @@ Always fetch the current version first and send the complete intended state. `cr
 | Business | 200 | 90 | Yes | no cap |
 
 - Rate limits are per workspace over a **60-second sliding window**; every response carries `X-RateLimit-Limit/Remaining/Reset` (reset in seconds). Exceeding → `429 rate_limit_exceeded` with `retryAfterSecs`, `limitRpm`, `billed: false`, and `Retry-After`.
-- Preview rate limit: **30 runs/hour/workspace** → `429 preview_rate_limit_exceeded`. Batch-token issue rate: **60 requests/min/workspace**.
+- Preview rate limit: **30 runs/hour/workspace** → `429 preview_rate_limit_exceeded`. Persistent asset upload-token rate limit: **30 requests/min/workspace**. Batch-token issue rate: **60 requests/min/workspace**.
 - Quotas: `render` = 1 PDF quota per PDF; email = 1 email quota per sent message + 1 PDF quota per rendered attachment. `validate` and SVG previews consume 0. Exhaustion → `429 quota_exceeded` with `metric: "pdf" | "email"` and `upgradeUrl`.
 - Versions ≤ 25; logs ≤ 100 rows (default 20); `cc` ≤ 10 (≤ 11 recipients total); attachment slots ≤ 10; rendered attachments ≤ 18 MiB/message; sync render ≤ 50 pages, batch item ≤ 100 pages; batch body documented ≤ 32 MiB but the **effective Open API request body limit is currently ~2 MiB** (API default; larger bodies → HTTP `413`, MCP `http_413` — this also caps large draft payloads, so keep the whole request under ~2 MiB); PDF scene JSON ≤ 2 MiB; `sampleData`/email `bodyContent` ≤ 512 KiB; `filenameRule` ≤ 240 chars; idempotency 24 h; artifact URL 15 min / artifact 24 h.
 - Workspace limits: ≤ 50 active API keys, ≤ 50 mail routing rules; ≤ 10 workspaces per user (≤ 1 owned Free workspace).
@@ -231,7 +232,7 @@ Always fetch the current version first and send the complete intended state. `cr
 | `409 idempotency_key_payload_mismatch` / `idempotency_key_in_progress` | Reuse the exact original payload, or use a new key for a genuinely new request. If in progress, wait ~2 s and poll/retry. |
 | `422 schema_validation_failed` (`fields[]`) / `template_schema_invalid` (`errors[]`) | Fix `data` field paths / template schema; no quota consumed. `validate_render` is the free pre-check. |
 | `429 rate_limit_exceeded` / `preview_rate_limit_exceeded` / `quota_exceeded` | Wait `retryAfterSecs`/`Retry-After` and back off; for `quota_exceeded` check `get_workspace` quota or upgrade; do not loop. |
-| `503 asset_storage_not_configured` / `artifact_write_failed` | Artifact/batch/upload storage issue; no quota charged. Use `output: "stream"` for sync renders, or retry after the operator fixes storage. `deliver` may return `503 service_unavailable` if payload storage is unconfigured. |
+| `503 asset_storage_not_configured` / `artifact_write_failed` | R2 storage not configured for artifacts, batch, or persistent template assets; no quota charged. Use `output: "stream"` for sync renders, or retry after the operator fixes storage. `deliver` may return `503 service_unavailable` if payload storage is unconfigured. |
 | `413` / MCP `http_413` (body too large) | The current API body limit is ~2 MiB (documented batch body is 32 MiB). Split the batch or reduce `data`/`recipients` per request; MCP's 36 MiB body cap does not raise the upstream limit. |
 | `upstream_timeout` / `upstream_network` | Retry with backoff; for large renders raise `PDFPOST_MCP_UPSTREAM_TIMEOUT_MS` (up to 600000) and the client tool timeout; pass the same idempotency key for billed calls. |
 
@@ -242,8 +243,8 @@ Full code matrix, billed/retryable classification, idempotency semantics, and pl
 | File | Read it when |
 | --- | --- |
 | [references/mcp-connection.md](references/mcp-connection.md) | Setting up DSH/Claude Code/Codex/Cursor/VS Code/Cline/Windsurf/Devin, calling MCP with raw JSON-RPC, reading results/errors, or troubleshooting 401/403/405/origin/timeouts. |
-| [references/open-api-endpoints.md](references/open-api-endpoints.md) | You need all 26 endpoints: method, path, scope, plan, query/body params with constraints, response shapes, headers, pagination, and full request/response examples for validate/render/batch-token/batch/deliver/jobs. |
-| [references/mcp-tools.md](references/mcp-tools.md) | You need the 26 tools: params, defaults, strict-schema limits, annotations, result shapes, and how each maps to an endpoint. |
+| [references/open-api-endpoints.md](references/open-api-endpoints.md) | You need all 28 endpoints: method, path, scope, plan, query/body params with constraints, response shapes, headers, pagination, and full request/response examples for validate/render/batch-token/batch/deliver/jobs. |
+| [references/mcp-tools.md](references/mcp-tools.md) | You need the 28 tools: params, defaults, strict-schema limits, annotations, result shapes, and how each maps to an endpoint. |
 | [references/auth-and-scopes.md](references/auth-and-scopes.md) | Creating/revoking keys, choosing scopes, plan gating, key format, headers, source attribution, and secret-handling rules. |
 | [references/errors-and-retries.md](references/errors-and-retries.md) | Handling a specific error code, deciding whether a retry is safe/billed, designing idempotent retries, 429/Retry-After, artifact URL safety, or self-correction playbooks. |
 | [references/limits-and-plans.md](references/limits-and-plans.md) | Checking plan entitlements, quotas, rate limits, payload/field limits, template limits, batch/preview/log limits, and their sources. |

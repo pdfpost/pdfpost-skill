@@ -177,7 +177,7 @@ Before handing off to the console:
 | [delivery-request.json](examples/delivery-request.json) / [delivery-request-attachment-override.json](examples/delivery-request-attachment-override.json) | Single delivery using template-default attachments, and overriding attachments at send time |
 | [delivery-batch-request.json](examples/delivery-batch-request.json) | Batch delivery payload for multiple recipients |
 | [examples/README.md](examples/README.md) | What each example assumes (fake IDs and assumed PDF template variables) |
-| [../pdfpost-api/SKILL.md](../pdfpost-api/SKILL.md) | MCP connection, authentication, scopes, all 26 endpoints/tools, retries |
+| [../pdfpost-api/SKILL.md](../pdfpost-api/SKILL.md) | MCP connection, authentication, scopes, all 28 endpoints/tools, retries |
 | [../pdfpost-pdf-templates/SKILL.md](../pdfpost-pdf-templates/SKILL.md) | Authoring or changing the PDF template that an attachment slot renders |
 | [../pdfpost/SKILL.md](../pdfpost/SKILL.md) | Entry point, system model, cross-cutting hard rules |
 | [../pdfpost-api/references/limits-and-plans.md](../pdfpost-api/references/limits-and-plans.md) | Consolidated plan/quota/limit table across PDFPost |

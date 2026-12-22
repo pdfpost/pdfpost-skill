@@ -20,7 +20,7 @@ This skill is the entry point. Load the focused skill for the job:
 - **Workspace** — templates, jobs, and quota are scoped to a workspace. `get_workspace` / `GET /api/v1/workspace` reports plan, quota, entitlements, and the API key's scopes. Call it first when you need to know what is allowed.
 - **PDF templates** — an identity (`name`, `category`, `description`) plus **versions** in states `draft`, `active`, `published`. The template-level `enabled` switch gates API rendering. A new template is `unlaunched` (no active version). A version is `draft` (the only writable state); publishing promotes it to `active` and demotes the old `active` to immutable `published`. Only `enabled` templates with an active/published version render.
 - **Email templates** (Pro/Business) — `subject`, `bodyFormat` (`html` / `text` / `markdown`), `bodyContent`, `variables`, and up to 10 dynamic PDF attachment slots, bound to a mail channel or routing rule. Same draft/active/published lifecycle and `enabled` gate as PDF templates.
-- **Draft-only API** — MCP and `/api/v1/*` can create templates and read/write **drafts** only. Publishing, enabling/disabling, deleting, duplicating, and routing metadata changes are **console-only**; a human must do them. API keys, workspaces, mail channels, routing rules, and workspace image assets are also created/managed in the console. Drafts never render or deliver.
+- **Draft-only API** — MCP and `/api/v1/*` can create templates, read/write **drafts**, and upload/confirm persistent workspace image assets (`asset:<sha256>`). Publishing, enabling/disabling, deleting, duplicating, deleting assets, and routing metadata changes are **console-only**; a human must do them. API keys, workspaces, mail channels, and routing rules are also created/managed in the console. Drafts never render or deliver.
 - **Renders & deliveries** — `render_pdf` is synchronous (`output: "stream"` by default, or `"artifact"`). Batch renders and all email deliveries are asynchronous: `202` + `jobId`, then poll `get_job` until the job reaches `succeeded`, `partial_failed`, or `failed`.
 
 See [glossary](references/glossary.md) for precise definitions of statuses, scopes, asset schemes, output modes, and job fields.
@@ -57,7 +57,7 @@ Cursor / Windsurf: `{"mcpServers":{"pdfpost":{"url":"https://mcp.pdfpost.app/api
 VS Code: top-level `servers` with `"type": "http"` plus `inputs` for the key. Cline: `"type": "streamableHttp"`.
 All verified snippets, DSH credential-resolution notes, and troubleshooting: [mcp-connection.md](../pdfpost-api/references/mcp-connection.md).
 
-Tools appear as `mcp__pdfpost__<tool>` in most harnesses. Prefer MCP for agent work; use the Open API (`https://api.pdfpost.app/api/v1`) when you need raw HTTP or must keep the key off the hosted MCP layer. Both expose the same 26 capabilities with the same scopes and limits.
+Tools appear as `mcp__pdfpost__<tool>` in most harnesses. Prefer MCP for agent work; use the Open API (`https://api.pdfpost.app/api/v1`) when you need raw HTTP or must keep the key off the hosted MCP layer. Both expose the same 28 capabilities with the same scopes and limits.
 
 ## Standard workflows
 
@@ -124,7 +124,7 @@ Cross-cutting limits (full tables in [limits-and-plans.md](../pdfpost-api/refere
 - **`preview` is SVG only** (`format: "svg"` or omitted); requesting `pdf` preview returns `400 invalid_template_params`.
 - **202 response shapes differ by endpoint**: `render_pdf_batch` returns `statusUrl` (plus `total`, `templateId`, `versionId`, `inputFormat`, `outputFormat`); `deliver_email` returns `pollUrl` + `estimatedAttachments` (no `total`/`statusUrl`); `deliver_email_batch` returns `pollUrl` + `total`. Always take `jobId` and call `get_job`.
 - **JSON parser errors are plain text**: missing required JSON fields, wrong types, bad JSON, wrong `Content-Type`, or an oversized body produce plain-text `400`/`413`/`415`/`422` responses without the structured `error`/`hint` JSON envelope. Check the HTTP status and message text in that case.
-- **Template image assets cannot be uploaded through the Open API or MCP.** Workspace image upload/confirm endpoints are control-plane (console) only; reference existing `asset:<sha256>` or `builtin:...` assets (static inline `data:` is capped at 4 KiB in `sceneJson`). Dynamic per-render images go through `render/batch-token` → `tmp:...` reference plus `batchToken`.
+- **Persistent workspace image assets can be uploaded through the Open API and MCP (`templates:write`, 30 requests/min/workspace).** Call `create_pdf_template_asset_upload_token` (`POST /api/v1/templates/assets/upload-token`), `PUT` raw bytes to `uploadUrl` with exact `requiredHeaders` (120 s TTL), then call `confirm_pdf_template_asset_upload` (`POST /api/v1/templates/assets/confirm`) to obtain `asset:<sha256>` (PNG/JPEG/GIF/WebP ≤ 5 MiB, SVG ≤ 1 MiB; `previewUrl` is omitted on `/api/v1`). Deleting assets (`DELETE /api/templates/assets/{sha256}`) and the binary preview proxy remain console-only. Dynamic per-render images go through `render/batch-token` → `tmp:...` reference plus `batchToken`.
 - **Email variables are not PDF variables.** Email-owned variables allow only `string | number | boolean | date | enum`; PDF templates allow `string | number | boolean | image | color | array`. Do not declare `image` or `array` email variables.
 
 ## Errors
@@ -133,7 +133,7 @@ Tool failures return `isError: true` with structured JSON: `error`, `message`, `
 
 ## Where to go next
 
-- [pdfpost-api](../pdfpost-api/SKILL.md) — MCP connection, all 26 endpoints/tools, auth & scopes, errors & retries, limits & plans, request examples.
+- [pdfpost-api](../pdfpost-api/SKILL.md) — MCP connection, all 28 endpoints/tools, auth & scopes, errors & retries, limits & plans, request examples.
 - [pdfpost-pdf-templates](../pdfpost-pdf-templates/SKILL.md) — scene JSON v2, controlled Shopify Liquid bindings, computed expressions, assets/images, validation & limits, example templates.
 - [pdfpost-email-templates](../pdfpost-email-templates/SKILL.md) — email template JSON, merged schema, attachments, routing/delivery, limits, example payloads.
 - [glossary](references/glossary.md) — precise terminology and lifecycle states.
