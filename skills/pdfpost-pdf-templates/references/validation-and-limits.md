@@ -116,14 +116,13 @@ ref counting + asset existence, but does not render or fetch remote images.
 
 | Limit | Value | Notes |
 | --- | --- | --- |
-| Raster image (PNG/JPEG/GIF/WebP) | ≤ 5 MiB (`5,242,880` B) | `MAX_IMAGE_BYTES` |
-| SVG | ≤ 1 MiB (`1,048,576` B) | `MAX_SVG_BYTES` |
+| Uploaded image (`image/webp` / `image/svg+xml`) | ≤ 5 MiB (`5,242,880` B) | `MAX_IMAGE_BYTES` / `MAX_SVG_BYTES` (unified for persistent and temp uploads) |
 | Pixels (all raster types, incl. WebP) | ≤ 40,000,000 | `MAX_PIXELS` |
 | Remote images | ≤ 20 unique URLs/request; HTTPS only; 3 s timeout; no redirects; 5 MiB stream cap; 32 MiB/10 min cache | Off by default on data plane |
-| Temp WebP | ≤ 512 KiB (`524,288` B); ≤ 40 MP; non-animated; exact RIFF length; `image/webp` only | Uploaded via batch token |
-| Temp files per batch | ≤ 200 WebP; `clientRef` ≤ 120 chars; `existingBatchToken` appends | — |
+| Temp WebP/SVG | ≤ 5 MiB (`5,242,880` B); WebP: ≤ 40 MP, non-animated, exact RIFF length; SVG: XML-sanitized | Uploaded via batch token |
+| Temp files per batch | ≤ 200 images (WebP/SVG); `clientRef` ≤ 120 chars; `existingBatchToken` appends | — |
 | Batch-token TTLs | token 900 s; presigned PUT 120 s; rate 60 token requests/min/ws | — |
-| Console asset upload | upload-token/delete 30 req/min/ws; token/PUT TTL 120 s; image MIME set + sizes above | Console only |
+| Template asset upload | upload-token/delete 30 req/min/ws; token/PUT TTL 120 s; static WebP / sanitized SVG ≤ 5 MiB | Upload/confirm on Console + Open API/MCP; delete/preview Console only |
 | R2 CSV (console only) | ≤ 32 MiB, 1 per batch | Console only |
 | Asset delete grace | 30 days soft-delete | Console only |
 
@@ -244,7 +243,7 @@ returned when a forbidden image scheme is used under TempOnly/PublicInlineOnly.
 | 400 | `asset_not_found` | Missing/misowned `asset:<sha256>` (save or render), unknown `builtin:` path, missing workspace asset at preview |
 | 400 | `asset_remote_disabled` / `asset_ssrf_blocked` | Remote images not configured / blocked by host, IP, scheme, redirect, or DNS policy |
 | 400 | `remote_image_limit_exceeded` | > 20 unique remote URLs in one request |
-| 400 | `temp_asset_protocol_forbidden` | Dynamic image value is not `tmp:...webp` on the data plane, or a remote/static `https://` image reaches a TempOnly render |
+| 400 | `temp_asset_protocol_forbidden` | Dynamic image value is not `tmp:...{webp\|svg}` on the data plane, or a remote/static `https://` image reaches a TempOnly render |
 | 400 | `render_batch_token_invalid` / `temp_asset_not_found` / `temp_asset_invalid_webp` | Bad/expired/wrong-workspace batch token; missing/expired temp object; not a static WebP / bad RIFF / animated / > 40 MP |
 | 400 | `batch_limit_exceeded` | Array/batch over plan `max_batch_size` (`maxBatchSize` included) |
 | 400 | `page_limit_exceeded` | Output pages exceed 50 (sync) / 100 (batch) / 30 (public); `actualPages`, `maxPages` |
@@ -259,7 +258,7 @@ returned when a forbidden image scheme is used under TempOnly/PublicInlineOnly.
 | 409 | `asset_in_use` | Deleting a workspace asset still referenced by a template (console) |
 | 409 | `idempotency_key_payload_mismatch` | Same `Idempotency-Key` with a different payload |
 | 412 | `temp_asset_etag_mismatch` | Temporary object changed after manifest verification |
-| 413 | `asset_too_large` / `temp_asset_too_large` | > 5 MiB raster, > 1 MiB SVG, > 512 KiB temp WebP |
+| 413 | `asset_too_large` / `temp_asset_too_large` | > 5 MiB for uploaded WebP/SVG (persistent or temp) |
 | 422 | `template_schema_invalid` | Layer 1 static validation failed — see §3 |
 | 422 | `schema_validation_failed` | Layer 2 data validation failed — see §4 |
 | 422 | `typst_compile_error` | Typst compilation diagnostics (rendering a definition that passed static checks; usually dynamic values out of range or engine issue) |
@@ -296,7 +295,7 @@ The error table below covers application-level errors returned after the handler
 | Save `200` with `warnings: unsupported_field` | Used legacy `margin`, `text`, `rows`, or `field` | Use `marginTop/...`, `content`, `data`, `cell` |
 | Preview renders blank / header only table | `data` path typo or empty array; `items` missing/empty | Check `table.data` and Layer 2 (`minItems`); validate with `/api/v1/validate` after publishing |
 | Preview `data` rejected with `schema_validation_failed` | Data doesn't match schema (e.g. image value with `asset:`/`data:`) | For preview data, use `builtin:`/`asset:` or omit image fields and rely on `default` |
-| Render `400 temp_asset_protocol_forbidden` | Passed `asset:`/`builtin:`/`data:`/`https:` for an image variable in `data` on `/render` | Use `tmp:...webp` + `batchToken`, or omit the field so the template `default` applies |
+| Render `400 temp_asset_protocol_forbidden` | Passed `asset:`/`builtin:`/`data:`/`https:` for an image variable in `data` on `/render` | Use `tmp:...{webp\|svg}` + `batchToken`, or omit the field so the template `default` applies |
 | Render `500 render_failed: bound string exceeds maximum length (1024 bytes)` | Text combines variables > 1024 bytes | Split into multiple text elements; each string is capped separately |
 | Render `500 render_failed: table column width must be positive` | Column width 0/negative/non-finite | Use positive numbers or `"fr"`/`"auto"` |
 | Render `400 asset_invalid_format` | Typo in `builtin:` path or corrupt image | Use catalog paths from [assets-and-images.md](assets-and-images.md) |

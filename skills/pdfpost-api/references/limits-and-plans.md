@@ -62,7 +62,7 @@ Quota is reserved per request (`quota_reservations` with a TTL) and settled/rele
 | Bind `#if` nesting | ≤ 8 levels | Bound string default cap 1 KiB; image `src` up to 512 KiB. |
 | Scene elements | ≤ 2,000 top-level per page; ≤ 5,000 total recursive; depth ≤ 12 | Engine static checks. |
 | Inline `data:image` in saved scene | ≤ 4 KiB | Prefer `builtin:` / existing `asset:<sha256>`; larger inline data is forbidden in saved templates. |
-| Workspace template assets | ≤ 5 MiB (SVG ≤ 1 MiB, ≤ 40 MP) | Upload/confirm available on console and Open API/MCP (`templates:write`, 120 s PUT TTL, 30 req/min/ws, domain-separated API AAD, `previewUrl` omitted on `/api/v1`); deleting (`DELETE /api/templates/assets/{sha256}`) and binary preview proxy remain console-only. |
+| Workspace template assets | ≤ 5 MiB (unified for static WebP & SVG; WebP ≤ 40 MP) | Upload/confirm available on console (local raster→WebP conversion) and Open API/MCP (`templates:write`, 120 s PUT TTL, 30 req/min/ws, domain-separated API AAD, `previewUrl` omitted on `/api/v1`); deleting (`DELETE /api/templates/assets/{sha256}`) and binary preview proxy remain console-only. |
 | Remote images in render data | ≤ 20 unique URLs per request | Remote fetch is off by default; requires an allowlist and HTTPS. |
 | Draft versions per template | 1 `draft` at a time | Second create → `409 draft_already_exists`; only `draft` versions accept `PUT` (`409 template_version_not_draft`). |
 | Version list | ≤ 25 latest versions, no pagination cursor | Response includes `"limit": 25` and `hasDraft`. Order: draft first, then version number desc, created time desc. |
@@ -87,10 +87,10 @@ Quota is reserved per request (`quota_reservations` with a TTL) and settled/rele
 | Batch `filename` | ZIP name, sanitized to ≤ 120 chars (incl. `.zip`) | MCP accepts up to 200 chars. |
 | `filenameRule` | 1..=240 chars | Validated before enqueueing. On `POST /render/batch`, uses controlled Shopify Liquid (e.g. `CI-{{ invoiceNo \| strip \| upcase }}.pdf`); per-entry filename stem is sanitized and capped at 76 chars and duplicate names are disambiguated. On email attachment slots, uses simple `{{var}}` / `{{nested.path}}` interpolation (no Liquid tags/filters). |
 | Batch output | One `.zip` archive, async `202` | Success items are billed; failed items are not. |
-| `batchToken` | Opaque token, 1..=8192 chars (MCP schema) | Required when render data references `tmp:{batch_id}/{file_id}.webp`. Issued by `POST /render/batch-token`; expires in **900 s**. |
-| Batch-token files | `1..=200` WebP files per batch | API accepts `image/webp` only; `contentLength` `1..=524288` bytes (512 KiB); `clientRef` `1..=120` chars. `existingBatchToken` appends more slots to the same batch (total ≤ 200). |
+| `batchToken` | Opaque token, 1..=8192 chars (MCP schema) | Required when render data references `tmp:{batch_id}/{file_id}.{webp\|svg}`. Issued by `POST /render/batch-token`; expires in **900 s**. |
+| Batch-token files | `1..=200` WebP/SVG files per batch | API accepts static `image/webp` and `image/svg+xml`; `contentLength` `1..=5242880` bytes (5 MiB); `clientRef` `1..=120` chars. `existingBatchToken` appends more slots to the same batch (total ≤ 200). |
 | Upload slot | Signed `PUT` URL valid **120 s** | Must send exact `requiredHeaders` from the slot (Content-Type/Content-Length are signed). |
-| Temporary WebP | Static WebP, ≤ 512 KiB, ≤ 40 MP | Animated/invalid WebP rejected; render-time dynamic image references must be `tmp:{batch_id}/{file_id}.webp`; `asset:`/`https://`/`data:` in dynamic data → `400 temp_asset_protocol_forbidden` (template-owned assets are unaffected). |
+| Temporary images | Static WebP (≤ 40 MP) or sanitized SVG, ≤ 5 MiB | Animated/invalid WebP and unsafe SVG rejected; render-time dynamic image references must be `tmp:{batch_id}/{file_id}.{webp\|svg}`; `asset:`/`https://`/`data:` in dynamic data → `400 temp_asset_protocol_forbidden` (template-owned assets are unaffected). |
 | Batch-token R2 requirement | R2 must be configured | Otherwise `503 asset_storage_not_configured`. `POST /render/batch` also returns `503 asset_storage_not_configured` when R2 is unconfigured. |
 | Artifact output | Presigned URL 900 s; object 24 h | Only `POST /render` with `output: "artifact"`; R2 key `artifacts/temp/<workspace>/render-<requestId>.pdf`; a replay within 24 h re-signs a fresh 15-min URL. |
 
@@ -142,7 +142,7 @@ MCP-side Zod schemas are stricter than the raw API in a few places and reject un
 | `cc` / batch recipient `cc` | ≤ 10 addresses |
 | `attachments` | ≤ 10 slots |
 | `data` | render: object; batch render: array min 1; validate: object or non-empty array |
-| `files` (batch token) | 1..=200; `clientRef` 1..=120; `contentLength` integer 1..=524288 |
+| `files` (batch token) | 1..=200; `clientRef` 1..=120; `contentLength` integer 1..=5242880 |
 
 ## Field and payload quick reference for template creation
 

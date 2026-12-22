@@ -14,7 +14,7 @@ Parsed after `trim()`:
 | `builtin:<slug>/<rel>` | `slug` = `[a-z0-9_-]+`; `rel` = cleaned relative path (no leading `/`, no `\`, no NUL, no `..`; `./` prefix and duplicate slashes are normalized) | Host-embedded read-only official library assets (§4) |
 | `asset:<sha256>` | exactly 64 **lowercase** hex chars | Workspace private asset table (`pdf_template_assets`, R2 `assets/{ws}/{sha256}.{ext}`) |
 | `data:image/<fmt>;base64,...` | prefix `data:image/`, metadata ending in `;base64` (case-insensitive), `fmt` any (PNG/JPEG/GIF/WebP/SVG bytes are sniffed after decode) | Inline bytes decoded in memory; validated with the same magic/pixel/SVG checks |
-| `tmp:{batchId}/{fileId}.webp` | both segments `[A-Za-z0-9_-]{1,32}`, no `..`, exactly `.webp` suffix | Temporary private R2 object (`tmp/render/{ws}/{batch}/{file}`), fetched by the API/worker after token/manifest verification |
+| `tmp:{batchId}/{fileId}.{webp\|svg}` | both segments `[A-Za-z0-9_-]{1,32}`, no `..`, `.webp` or `.svg` suffix | Temporary private R2 object (`tmp/render/{ws}/{batch}/{file}.{webp\|svg}`), fetched by the API/worker after token/manifest verification |
 | `https://...` | URL parsed; HTTPS only; host must match the server allowlist | Remote fetch (off by default; see §6) |
 | `http://...` | — | Always rejected |
 | anything else | — | render `400 asset_invalid_format`; static scene `invalid_image_ref`; variable `default` `invalid_default`; runtime data field `invalid_image_ref` |
@@ -48,7 +48,7 @@ Key consequences:
   and `default` is applied when the caller omits/`null`s the field or sends `""` for an image, so a
   template can ship a default logo/seal that works on `/api/v1/render`.
 - **Dynamic image values in `data` for production** (`/api/v1/render`, `/api/v1/validate`, batch,
-  email attachments) can only be `tmp:{batchId}/{fileId}.webp`. Sending `asset:`, `builtin:`,
+  email attachments) can only be `tmp:{batchId}/{fileId}.{webp|svg}`. Sending `asset:`, `builtin:`,
   `data:`, or `https:` values for image fields ⇒ `400 temp_asset_protocol_forbidden` (the whole
   request is rejected, not just the field).
 - **`https://` is unusable on the tenant data plane.** Even a static `https://` image in the scene
@@ -81,7 +81,7 @@ remain **console-only** control-plane routes.
 
 | Step | Endpoint | Notes |
 | --- | --- | --- |
-| 1. Request upload slot | Console: `POST /api/templates/assets/upload-token`<br>Open API: `POST /api/v1/templates/assets/upload-token` (MCP `create_pdf_template_asset_upload_token`, `templates:write`) | Body `{ "contentType": "image/png", "contentLength": 42180 }`; **30 req/min/ws** (API also counts toward workspace RPM). Allowed MIME: `image/png`, `image/jpeg`, `image/gif`, `image/webp` (≤ 5 MiB = 5,242,880 B) or `image/svg+xml` (≤ 1 MiB = 1,048,576 B); `contentLength` must be `1..=max`; empty rejected. Returns `uploadUrl` (presigned PUT), `method: "PUT"`, `requiredHeaders` (`Content-Type`, `Content-Length`), `uploadToken` (AES-GCM, TTL **120 s**, bound to channel AAD + actor + workspace + staging key + declared MIME/bytes), `stagingKey` (`tmp/assets/{ws}/{uid}.{ext}`), `maxBytes`, `expiresInSecs: 120`, `expiresAt` |
+| 1. Request upload slot | Console: `POST /api/templates/assets/upload-token`<br>Open API: `POST /api/v1/templates/assets/upload-token` (MCP `create_pdf_template_asset_upload_token`, `templates:write`) | Body `{ "contentType": "image/webp", "contentLength": 42180 }`; **30 req/min/ws** (API also counts toward workspace RPM). Allowed MIME: static `image/webp` or sanitized `image/svg+xml`, **unified ≤ 5 MiB (5,242,880 B)**; `contentLength` must be `1..=5242880`; empty rejected (web console converts PNG/JPEG/GIF to static WebP locally). Returns `uploadUrl` (presigned PUT), `method: "PUT"`, `requiredHeaders` (`Content-Type`, `Content-Length`), `uploadToken` (AES-GCM, TTL **120 s**, bound to channel AAD + actor + workspace + staging key + declared MIME/bytes), `stagingKey` (`tmp/assets/{ws}/{uid}.{webp\|svg}`), `maxBytes`, `expiresInSecs: 120`, `expiresAt` |
 | 2. Upload bytes | `PUT <uploadUrl>` | Send exactly the declared `Content-Type` and `Content-Length`; 120 s window |
 | 3. Confirm | Console: `POST /api/templates/assets/confirm`<br>Open API: `POST /api/v1/templates/assets/confirm` (MCP `confirm_pdf_template_asset_upload`, `templates:write`) | Body `{ "uploadToken": "..." }`. Validates token AAD/ownership/expiry, staging key prefix, exact byte length, magic sniff + full image validation (size, pixels incl. WebP, SVG sanitization), detected MIME == declared MIME, then `CopyObject` to `assets/{ws}/{sha256}.{ext}`, deletes staging object, upserts `pdf_template_assets` (`created_by = api_key:<keyId>` on API; dedupe on `(workspace_id, sha256)`; a soft-deleted hash is revived). Returns `{ assetRef: "asset:<sha256>", sha256, mimeType, byteSize, width, height, deduplicated }` (console also returns `previewUrl: "/api/templates/assets/<sha256>"`, omitted on `/api/v1`) |
 | Preview (console-only) | `GET /api/templates/assets/:sha256` | Workspace-scoped, `deleted_at IS NULL`; bytes with detected `Content-Type`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, max-age=86400, immutable`; SVG also gets `Content-Security-Policy: default-src 'none'; sandbox`; missing/cross-tenant → `404` |
@@ -126,7 +126,7 @@ URLs, and remote images) enforces:
 | Check | Limit / rule | Error |
 | --- | --- | --- |
 | Non-empty | `bytes.len() >= 1` | `asset_invalid_format` |
-| Size | Raster PNG/JPEG/GIF/WebP ≤ **5,242,880 B (5 MiB)**; SVG ≤ **1,048,576 B (1 MiB)** | `413 asset_too_large` |
+| Size | **Unified ≤ 5,242,880 B (5 MiB)** for both `image/webp` and `image/svg+xml` (historical PNG/JPEG/GIF rows remain readable) | `413 asset_too_large` |
 | Format sniff | Magic bytes only: PNG `89 50 4E 47 0D 0A 1A 0A`; JPEG `FF D8 FF`; GIF `GIF87a`/`GIF89a`; WebP `RIFF....WEBP`; SVG = valid UTF-8 whose first 2048 bytes contain `<svg` (case-insensitive). Client MIME/extension is not trusted | `asset_invalid_format` |
 | Dimensions | Raster `width > 0`, `height > 0`, `width × height <= 40,000,000` (40 MP), parsed from PNG IHDR, JPEG SOF, GIF logical screen, WebP `VP8 `/`VP8L`/`VP8X`. Malformed/truncated headers rejected | `asset_invalid_format` |
 | SVG XML | Valid UTF-8; `xmlparser` tokenizer must not contain DTD/`<!DOCTYPE`/`<!ENTITY`; must parse with `roxmltree`; root element must be `<svg>` | `asset_invalid_format` |
@@ -139,10 +139,10 @@ Notes:
 - `data:` URL decode (`decode_data_url`): requires prefix `data:image/` and metadata ending in
   `;base64`; pre-checks payload length against `max_bytes/3*4 + 16` before base64 decode; decoded
   bytes then go through the checks above. Empty/malformed base64 ⇒ `asset_invalid_format`.
-- **Temporary WebP (`tmp:`) strict validation** (batch-token flow): must be `image/webp`; bytes
-  `1..=524,288`; RIFF container size (`LE u32 at 4..8` + 8) must equal the actual byte length;
+- **Temporary WebP/SVG (`tmp:`) strict validation** (batch-token flow): `image/webp` or `image/svg+xml`; bytes
+  `1..=5,242,880` (5 MiB). For WebP: RIFF container size (`LE u32 at 4..8` + 8) must equal the actual byte length;
   non-animated (`VP8X` animation flag bit `0x02` must be clear); `width > 0`, `height > 0`, pixels
-  ≤ 40,000,000; Content-Type and length must match the token manifest.
+  ≤ 40,000,000. For SVG: full XML-parsed safety checks (see the SVG rules above). Content-Type and length must match the token manifest.
 - **No server-side resizing or compression.** Images are embedded as provided; choose dimensions and
   formats yourself. For photos use WebP/JPEG; for logos/seals prefer SVG or small PNG. Vector PDFs
   stay vector for text/shapes; only raster images are embedded as bitmaps.
@@ -188,17 +188,17 @@ For per-render dynamic images (customer photo, signature, QR):
    ```
 
    - `files`: 1..=200 entries on the API channel; `clientRef` 1..=120 chars; `contentType` must be
-     exactly `image/webp` (the API channel rejects `text/csv` and any other type); `contentLength`
-     1..=524,288.
-   - Response: `{ batchId, batchToken, slots: [{ clientRef, fileId, kind: "webp", key:
-     "tmp:{batchId}/{fileId}.webp", uploadUrl, method: "PUT", requiredHeaders }], putExpiresInSecs:
-     120, tokenExpiresInSecs: 900, maxImageBytes: 524288 }`. Rate limit: 60 token requests/min/ws.
-   - `existingBatchToken` appends more slots to an existing batch (same limits, ≤ 200 webp per batch).
+     `image/webp` or `image/svg+xml` (the API channel rejects `text/csv`, PNG/JPEG/GIF, and any other type); `contentLength`
+     `1..=5,242,880` (5 MiB).
+   - Response: `{ batchId, batchToken, slots: [{ clientRef, fileId, kind: "webp" | "svg", key:
+     "tmp:{batchId}/{fileId}.{webp|svg}", uploadUrl, method: "PUT", requiredHeaders }], putExpiresInSecs:
+     120, tokenExpiresInSecs: 900, maxImageBytes: 5242880 }`. Rate limit: 60 token requests/min/ws.
+   - `existingBatchToken` appends more slots to an existing batch (same limits, ≤ 200 images per batch).
    - Response `key` is the image reference to put in `data`; `batchToken` goes on the render/validate
      request.
 2. Upload each file with `PUT <uploadUrl>` using exactly `requiredHeaders` (Content-Type
-   `image/webp`, exact Content-Length) within 120 s. No API auth header is needed on the presigned URL.
-3. Reference `tmp:{batchId}/{fileId}.webp` in image variables of `data`, and pass
+   `image/webp` or `image/svg+xml`, exact Content-Length) within 120 s. No API auth header is needed on the presigned URL.
+3. Reference `tmp:{batchId}/{fileId}.{webp|svg}` in image variables of `data`, and pass
    `"batchToken": "<token>"` on the request:
    - `POST /api/v1/validate` validates refs against the token manifest when `batchToken` is supplied
      (and rejects refs not in the manifest);
@@ -236,12 +236,12 @@ Template design for dynamic images:
 | Save `422 template_schema_invalid` code `invalid_default` (path `variables.<key>.default`) | An image variable `default` uses a bad ref, `tmp:`, or unsupported scheme | Use `builtin:...`, an existing `asset:<sha256>`, or ≤ 4 KiB `data:` as the default |
 | Save `400 asset_not_found` | `asset:<sha256>` not in this workspace (or soft-deleted) | Upload via Open API/MCP (`templates:write`) or the console first, or use a `builtin:` asset |
 | Save `422` code `inline_image_too_large` | `data:image/...` > 4 KiB in `sceneJson` | Upload as workspace asset (Open API/MCP or console) or use `builtin:` |
-| `422 schema_validation_failed` field `invalid_image_ref` | A runtime `data` value for an image variable is malformed or matches no allowed scheme | Send a valid scheme for the active policy (runtime render data → `tmp:...webp`; preview → `builtin:`/`asset:`/`data:`/`tmp:`); fix bad defaults at save time (`invalid_default`) |
-| `400 temp_asset_protocol_forbidden` | Runtime image value is `asset:`/`builtin:`/`data:`/`https:` under TempOnly, or a `https:` image is present in the bound scene during data-plane render | Use `tmp:...webp` + `batchToken` for dynamic values; use `builtin:`/`asset:` only in static/default positions |
+| `422 schema_validation_failed` field `invalid_image_ref` | A runtime `data` value for an image variable is malformed or matches no allowed scheme | Send a valid scheme for the active policy (runtime render data → `tmp:...{webp\|svg}`; preview → `builtin:`/`asset:`/`data:`/`tmp:`); fix bad defaults at save time (`invalid_default`) |
+| `400 temp_asset_protocol_forbidden` | Runtime image value is `asset:`/`builtin:`/`data:`/`https:` under TempOnly, or a `https:` image is present in the bound scene during data-plane render | Use `tmp:...{webp\|svg}` + `batchToken` for dynamic values; use `builtin:`/`asset:` only in static/default positions |
 | `400 asset_invalid_format` at render | Malformed `builtin:` path; bad magic; truncated header; SVG unsafe; data URL not base64 | Fix the path/bytes; validate the image locally |
 | `400 asset_not_found` at render | Unknown `builtin:` slug/rel; missing workspace asset at preview; missing temp object | Use a catalog path; ensure the asset exists and is not deleted |
 | `400 asset_remote_disabled` / `asset_ssrf_blocked` / `remote_image_limit_exceeded` | Remote fetch disabled, policy violation, or > 20 unique URLs | Use builtin/asset/tmp; do not rely on remote images |
-| `413 asset_too_large` | > 5 MiB raster, > 1 MiB SVG, or > 512 KiB temp WebP | Downscale/re-encode (WebP for temp) |
-| `400 render_batch_token_invalid` / `temp_asset_not_found` / `temp_asset_invalid_webp` | Token expired/wrong channel/workspace; object missing; not a static WebP / wrong RIFF length / animated / > 40 MP | Request a fresh token; upload exact bytes with exact headers within 120 s; re-encode as static WebP |
+| `413 asset_too_large` | > 5 MiB for WebP/SVG (persistent or temp) | Downscale/re-encode to static WebP or trim SVG ≤ 5 MiB |
+| `400 render_batch_token_invalid` / `temp_asset_not_found` / `temp_asset_invalid_webp` | Token expired/wrong channel/workspace; object missing; not a static WebP / wrong RIFF length / animated / > 40 MP | Request a fresh token; upload exact bytes with exact headers within 120 s; re-encode as static WebP or sanitized SVG |
 | `400 asset_in_use` on delete | Some non-deleted template still references the hash | Update/remove referencing templates first |
 

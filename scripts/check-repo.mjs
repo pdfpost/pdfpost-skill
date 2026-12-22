@@ -1368,12 +1368,12 @@ function checkNumericFacts(markdownFiles) {
       }
     }
 
-    // --- sampleData / bodyContent / WebP image cap <= 512 KiB ---
+    // --- sampleData / bodyContent / bound image string cap <= 512 KiB ---
     {
       const caps = [
         { label: 'sampleData size', re: /(?:sampleData|sample\s+data|示例数据|样例数据)[^。\n]{0,25}?(\d+)\s*(?:KiB|KB)/gi },
         { label: 'email bodyContent size', re: /(?:bodyContent|body\s+content|邮件正文|正文)[^。\n]{0,25}?(\d+)\s*(?:KiB|KB)/gi },
-        { label: 'temporary WebP / image string size', re: /(?:WebP|临时图片|image\s+string|图片字符串)[^。\n]{0,25}?(\d+)\s*(?:KiB|KB)/gi },
+        { label: 'image string size', re: /(?:image\s+string|图片字符串)[^。\n]{0,25}?(\d+)\s*(?:KiB|KB)/gi },
       ];
       for (const { label, re } of caps) {
         let m;
@@ -1382,6 +1382,17 @@ function checkNumericFacts(markdownFiles) {
           noteCheck();
           if (n !== 512) flagWrong(label, file, lineNo, '512 KiB', `${n} KiB`, ctx(line, m.index));
         }
+      }
+    }
+
+    // --- R2 uploaded asset / temp render WebP or SVG cap <= 5 MiB ---
+    {
+      const r2Re = /(?:temporary\s+(?:WebP|SVG|image)|batch[- ]?token[^。\n]{0,40}?(?:WebP|SVG|image)|persistent[^。\n]{0,40}?asset)[^。\n]{0,40}?(\d+)\s*(?:MiB|MB)/gi;
+      let m;
+      while ((m = r2Re.exec(line))) {
+        const n = Number(m[1]);
+        noteCheck();
+        if (n !== 5) flagWrong('R2 image upload size', file, lineNo, '5 MiB', `${n} MiB`, ctx(line, m.index));
       }
     }
 

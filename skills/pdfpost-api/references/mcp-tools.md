@@ -27,7 +27,7 @@
 | 8 | `create_pdf_template_version` | `POST /templates/{id}/versions` | `templates:write` | Create draft version: direct `layout` or clone `sourceVersionId` |
 | 9 | `update_pdf_template_draft` | `PUT /templates/{id}/versions/{version_id}` | `templates:write` | Full-replacement update of a `draft` version |
 | 10 | `preview_pdf_template_version` | `POST /templates/{id}/versions/{version_id}/preview` | `templates:read` | SVG preview (0 PDF quota, 30/hour) |
-| 11 | `create_pdf_template_asset_upload_token` | `POST /templates/assets/upload-token` | `templates:write` | Step 1 of 2: signed PUT slot for persistent template asset (PNG/JPG/GIF/WebP ≤5 MiB, SVG ≤1 MiB; 30/min/ws) |
+| 11 | `create_pdf_template_asset_upload_token` | `POST /templates/assets/upload-token` | `templates:write` | Step 1 of 2: signed PUT slot for persistent template asset (static `image/webp` or `image/svg+xml`, unified ≤ 5 MiB; 30/min/ws) |
 | 12 | `confirm_pdf_template_asset_upload` | `POST /templates/assets/confirm` | `templates:write` | Step 2 of 2: verify, dedupe & persist as `asset:<sha256>` (delete stays console-only) |
 | 13 | `get_pdf_template_logs` | `GET /templates/{id}/logs` | `logs:read` | Recent PDF template audit logs (≤100) |
 | 14 | `list_email_templates` | `GET /email-templates` | `templates:read` + Pro+ | Discover email templates (default `status=enabled`) |
@@ -39,7 +39,7 @@
 | 20 | `update_email_template_draft` | `PUT /email-templates/{id}/versions/{version_id}` | `templates:write` + Pro+ | Full-replacement update of an email `draft` version |
 | 21 | `get_email_template_logs` | `GET /email-templates/{id}/logs` | `logs:read` + Pro+ | Recent email logs (≤100, recipients masked) |
 | 22 | `validate_render` | `POST /validate` | `render` **or** `templates:read` | Zero-charge dry-run validation (object or array; keep the request body under the effective ~2 MiB API limit) |
-| 23 | `create_render_batch_token` | `POST /render/batch-token` | `render` | Temporary WebP upload slots (`image/webp`, ≤512 KiB, ≤200) |
+| 23 | `create_render_batch_token` | `POST /render/batch-token` | `render` | Temporary WebP/SVG upload slots (static `image/webp` or `image/svg+xml`, ≤ 5 MiB, ≤ 200) |
 | 24 | `render_pdf` | `POST /render` | `render` | Sync single PDF; default `output:"stream"` embedded PDF, or `"artifact"` URL |
 | 25 | `render_pdf_batch` | `POST /render/batch` | `render` | Async batch render → `202` + `jobId` → ZIP |
 | 26 | `deliver_email` | `POST /deliver` | `email` + Pro+ | Async single email delivery → `202` + `jobId` |
@@ -181,8 +181,8 @@ Returns `{requestId, versionId, pages:[{page, svg, widthPt, heightPt}], totalPag
 
 | Param | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `contentType` | `"image/png" \| "image/jpeg" \| "image/gif" \| "image/webp" \| "image/svg+xml"` | yes | Strict enum |
-| `contentLength` | int (1..=5242880) | yes | Exact byte length; SVG is capped at 1,048,576 bytes server-side (`413 asset_too_large`) |
+| `contentType` | `"image/webp" \| "image/svg+xml"` | yes | Strict enum |
+| `contentLength` | int (1..=5242880) | yes | Exact byte length (unified 5 MiB cap for both WebP and SVG) |
 
 Step 1 of 2 (**30 requests/min/workspace**; no plan gate). Returns `{uploadUrl, method: "PUT", requiredHeaders, uploadToken, stagingKey, maxBytes, expiresInSecs: 120, expiresAt}`. `PUT` raw bytes to `uploadUrl` with the exact `requiredHeaders` within 120 s, then call `confirm_pdf_template_asset_upload`. Tokens use a domain-separated API AAD and cannot be confirmed on console routes.
 
@@ -293,9 +293,9 @@ Scope: `render` **or** `templates:read`. 0 quota, no audit. Returns `{valid:true
 | `files` | array (1..=200) | yes | Each `{clientRef, contentType, contentLength}` |
 | `files[].clientRef` | string (1..=120) | yes | Caller reference |
 | `files[].contentType` | `"image/webp"` literal | yes | Only `image/webp` |
-| `files[].contentLength` | int (1..=524288) | yes | Exact byte length |
+| `files[].contentLength` | int (1..=5242880) | yes | Exact byte length |
 
-Returns `{batchId, batchToken, slots:[{clientRef, fileId, kind, key, uploadUrl, method:"PUT", requiredHeaders}], putExpiresInSecs:120, tokenExpiresInSecs:900, maxImageBytes:524288}`. Upload the exact bytes with `requiredHeaders` (currently `Content-Type: image/webp`; `Content-Length` is part of the signature, so the body length must equal `contentLength`) before 120 s; use `batchToken` + `tmp:{batchId}/{fileId}.webp` within 900 s. Rate limit: 60 token requests/min/workspace; R2 must be configured (`503 asset_storage_not_configured`).
+Returns `{batchId, batchToken, slots:[{clientRef, fileId, kind, key, uploadUrl, method:"PUT", requiredHeaders}], putExpiresInSecs:120, tokenExpiresInSecs:900, maxImageBytes:5242880}`. Upload the exact bytes with `requiredHeaders` (`Content-Type: image/webp` or `image/svg+xml`; `Content-Length` is part of the signature, so the body length must equal `contentLength`) before 120 s; use `batchToken` + `tmp:{batchId}/{fileId}.{webp|svg}` within 900 s. Rate limit: 60 token requests/min/workspace; R2 must be configured (`503 asset_storage_not_configured`).
 
 ### `render_pdf`
 

@@ -247,7 +247,7 @@
       "type": "image",
       "required": false,
       "label": "Logo",
-      "description": "Logo image reference. Omit to use the builtin logo; at render time a dynamic value must be tmp:{batchId}/{fileId}.webp",
+      "description": "Logo image reference. Omit to use the builtin logo; at render time a dynamic value must be tmp:{batchId}/{fileId}.{webp|svg}",
       "default": "builtin:common/logo.svg"
     },
     "items": {

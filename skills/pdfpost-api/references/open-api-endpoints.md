@@ -40,7 +40,7 @@
 | 12 | POST | `/templates/assets/upload-token` | `templates:write` | any | Step 1 of 2: presign 120 s PUT slot for persistent template asset (`asset:<sha256>`) |
 | 13 | POST | `/templates/assets/confirm` | `templates:write` | any | Step 2 of 2: verify, dedupe & promote template asset to persistent R2 |
 | 14 | POST | `/validate` | `render` **or** `templates:read` | any | Zero-charge dry-run validation (object or array) |
-| 15 | POST | `/render/batch-token` | `render` | any | Issue temporary WebP upload slots (`image/webp` only, ≤512 KiB) |
+| 15 | POST | `/render/batch-token` | `render` | any | Issue temporary WebP/SVG upload slots (static `image/webp` or `image/svg+xml`, ≤ 5 MiB) |
 | 16 | POST | `/render` | `render` | any | Synchronous single PDF; `output: "stream"` (default) or `"artifact"` |
 | 17 | POST | `/render/batch` | `render` | any | Asynchronous JSON-array batch render → ZIP (`202`) |
 | 18 | GET | `/jobs/{job_id}` | `render` for `batch_render`; `email` for `single_deliver`/`batch_deliver` | delivery needs Pro+ to create | Async job status, progress, errors, billing, download URL |
@@ -358,12 +358,12 @@ Body:
 
 ```json
 {
-  "contentType": "image/png",
+  "contentType": "image/webp",
   "contentLength": 12480
 }
 ```
 
-Allowed MIME types and size caps: `image/png`, `image/jpeg`, `image/gif`, `image/webp` (`1..=5242880` B / 5 MiB); `image/svg+xml` (`1..=1048576` B / 1 MiB). Over cap → `413 asset_too_large`; invalid MIME or 0 bytes → `400 asset_invalid_format`; R2 unconfigured → `503 asset_storage_not_configured`.
+Allowed MIME types and size caps: static `image/webp` and sanitized `image/svg+xml`, **unified `1..=5242880` B (5 MiB)**. Over cap → `413 asset_too_large`; invalid MIME (incl. PNG/JPEG/GIF) or 0 bytes → `400 asset_invalid_format`; R2 unconfigured → `503 asset_storage_not_configured`.
 
 Response `200`:
 
@@ -372,11 +372,11 @@ Response `200`:
   "uploadUrl": "https://<r2-presigned-put>",
   "method": "PUT",
   "requiredHeaders": {
-    "content-type": "image/png",
+    "content-type": "image/webp",
     "content-length": "12480"
   },
   "uploadToken": "<opaque-aead-token>",
-  "stagingKey": "tmp/assets/ws7kM2pQ9xR4/abc12345678.png",
+  "stagingKey": "tmp/assets/ws7kM2pQ9xR4/abc12345678.webp",
   "maxBytes": 5242880,
   "expiresInSecs": 120,
   "expiresAt": "2026-12-22T11:12:00Z"
@@ -393,7 +393,7 @@ Response `200` (console-only `previewUrl` is **omitted** on `/api/v1`):
 {
   "assetRef": "asset:3f91c8a290b7d1e4f5a6c7b8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8",
   "sha256": "3f91c8a290b7d1e4f5a6c7b8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8",
-  "mimeType": "image/png",
+  "mimeType": "image/webp",
   "byteSize": 12480,
   "width": 640,
   "height": 240,
@@ -450,7 +450,7 @@ curl -sS -X POST "$API_BASE/validate" \
 
 ### 13. `POST /api/v1/render/batch-token` — `render`
 
-Create temporary upload slots for dynamic WebP images (for use in `data` via `batchToken` + `tmp:{batchId}/{fileId}.webp`). R2 must be configured (`503 asset_storage_not_configured`); per-workspace limiter **60 requests/min** (`429 rate_limit_exceeded` with `retryAfterSecs`); workspace RPM also applies. AAD binds the token to the API channel (`pdfpost_render_batch_upload_api_v1`).
+Create temporary upload slots for dynamic WebP/SVG images (for use in `data` via `batchToken` + `tmp:{batchId}/{fileId}.{webp|svg}`). R2 must be configured (`503 asset_storage_not_configured`); per-workspace limiter **60 requests/min** (`429 rate_limit_exceeded` with `retryAfterSecs`); workspace RPM also applies. AAD binds the token to the API channel (`pdfpost_render_batch_upload_api_v1`).
 
 Body:
 
@@ -469,7 +469,7 @@ Body:
 | `files` | array | 1..=200 entries total per batch (WebP only on the API; CSV is console-only) |
 | `files[].clientRef` | string | 1..=120 chars (caller reference mapped back in `slots[]`) |
 | `files[].contentType` | string | Must be exactly `image/webp` (or `image/webp; ...`; anything else, including `text/csv`, → `400 invalid_render_params`) |
-| `files[].contentLength` | int | `1..=524288` (512 KiB); larger → `413 temp_asset_too_large` (message includes 524288); 0 → `400 invalid_render_params` |
+| `files[].contentLength` | int | `1..=5242880` (5 MiB); larger → `413 temp_asset_too_large` (message includes 5242880); 0 → `400 invalid_render_params` |
 
 Response `200`:
 
@@ -490,14 +490,14 @@ Response `200`:
   ],
   "putExpiresInSecs": 120,
   "tokenExpiresInSecs": 900,
-  "maxImageBytes": 524288
+  "maxImageBytes": 5242880
 }
 ```
 
-- Upload to each `uploadUrl` with the exact `requiredHeaders` (currently `Content-Type: image/webp`). The presigned URL signs `content-length` too, so the request body length **must equal** the declared `contentLength`; a mismatch fails the PUT (or later origin verification / ETag check).
-- Upload slots expire in **120 s**; `batchToken` expires in **900 s**. Then pass `batchToken` in `render` / `validate` / `render/batch` and reference images as `tmp:{batchId}/{fileId}.webp` in `data` (must be listed in the token manifest). `deliver` / `deliver/batch` do **not** accept `batchToken`, and email attachment renders cannot resolve `tmp:` (see [email attachments](../../pdfpost-email-templates/references/template-json.md)); keep images in attached PDF templates as static `asset:`/`builtin:` elements or defaults.
+- Upload to each `uploadUrl` with the exact `requiredHeaders` (`Content-Type: image/webp` or `image/svg+xml`). The presigned URL signs `content-length` too, so the request body length **must equal** the declared `contentLength`; a mismatch fails the PUT (or later origin verification / ETag check).
+- Upload slots expire in **120 s**; `batchToken` expires in **900 s**. Then pass `batchToken` in `render` / `validate` / `render/batch` and reference images as `tmp:{batchId}/{fileId}.{webp|svg}` in `data` (must be listed in the token manifest). `deliver` / `deliver/batch` do **not** accept `batchToken`, and email attachment renders cannot resolve `tmp:` (see [email attachments](../../pdfpost-email-templates/references/template-json.md)); keep images in attached PDF templates as static `asset:`/`builtin:` elements or defaults.
 - Dynamic image references in `data` must be `tmp:`; `asset:`/`https://`/`data:` values in dynamic data are rejected (`400 temp_asset_protocol_forbidden`). Template-owned assets are unaffected.
-- Temp files are verified (static WebP, RIFF length, non-animated, ≤ 40 MP) and deleted after the request/job.
+- Temp files are verified (static WebP: RIFF length, non-animated, ≤ 40 MP; or sanitized SVG: XML safety checks) and deleted after the request/job.
 
 ### 14. `POST /api/v1/render` — `render` (synchronous single render)
 

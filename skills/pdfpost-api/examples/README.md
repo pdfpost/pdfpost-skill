@@ -48,7 +48,7 @@ Each script fails non-zero on a non-success HTTP status and prints the response 
 | [render-request-stream.json](render-request-stream.json) | `03-render-stream.sh`, `15-error-handling.sh` | `output:"stream"`; `filename` is sanitized to ≤120 chars incl. `.pdf`. |
 | [render-request-artifact.json](render-request-artifact.json) | `04-render-artifact.sh` | `output:"artifact"`; `downloadUrl` returned in the response. |
 | [render-batch-request.json](render-batch-request.json) | `06-render-batch.sh` | 2 records; `filename` = ZIP name (≤120 chars output); `filenameRule` ≤240 chars. |
-| [batch-token-request.json](batch-token-request.json) | `05-create-batch-token.sh` | `image/webp` only; `contentLength` 1..=524288. |
+| [batch-token-request.json](batch-token-request.json) | `05-create-batch-token.sh` | Static `image/webp` or `image/svg+xml`; `contentLength` 1..=5242880 (5 MiB). |
 | [deliver-request.json](deliver-request.json) | `08-deliver.sh` | Single recipient; explicit attachment slot override (`pdfTemplateId`, `filenameRule`). |
 | [deliver-batch-request.json](deliver-batch-request.json) | `09-deliver-batch.sh` | Two recipients; per-recipient `data`. |
 | [draft-create-pdf-request.json](draft-create-pdf-request.json) | `10-draft-create-pdf.sh` | Minimal valid Scene JSON layout (`unit/page/fonts/pages`), variables, sampleData; `category:"logistics"`. |

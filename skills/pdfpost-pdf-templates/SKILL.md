@@ -225,14 +225,14 @@ Details: [references/liquid-bindings.md](references/liquid-bindings.md), [refere
   scene `src`/background (and counts toward the 2 MiB scene/body); `tmp:` rejected at save; static `https://` passes
   save but fails data-plane render.
 - **Runtime `data` on `/api/v1/validate` or `/api/v1/render` (TempOnly)**: image values must be
-  `tmp:{batchId}/{fileId}.webp` + `batchToken`; `asset:`, `builtin:`, `data:`, `https:` →
+  `tmp:{batchId}/{fileId}.{webp|svg}` + `batchToken`; `asset:`, `builtin:`, `data:`, `https:` →
   `400 temp_asset_protocol_forbidden`. Preview (Standard) accepts `asset:`/`builtin:`/`data:`/`tmp:`/allow-listed
   `https:` in preview data; `/api/public/render` accepts only `data:`/`builtin:`.
-- **Persistent workspace image upload is available on Open API / MCP (`templates:write`, 30 req/min/ws).** Call `POST /api/v1/templates/assets/upload-token` (MCP `create_pdf_template_asset_upload_token`) with `{ contentType, contentLength }`, `PUT` raw bytes to `uploadUrl` with exact `requiredHeaders` (120 s TTL), then call `POST /api/v1/templates/assets/confirm` (MCP `confirm_pdf_template_asset_upload`) to receive `assetRef` (`asset:<sha256>`). Deleting (`DELETE /api/templates/assets/{sha256}`) and preview-proxying (`GET /api/templates/assets/{sha256}`) remain console-only. You can also reference `builtin:...` (`builtin:common/logo.svg`, `builtin:certificate/assets/seal.svg`, `builtin:certificate/assets/border.svg`, `builtin:ticket/assets/barcode.svg`, `builtin:card/logo.svg`).
-- Dynamic per-render images (photo/signature) are uploaded as static WebP ≤ 512 KiB via
-  `POST /api/v1/render/batch-token` (MCP `create_render_batch_token`; 1..=200 files, `image/webp`, exact
-  `contentLength`) and referenced as `tmp:{batchId}/{fileId}.webp` in `data` with the returned `batchToken`.
-- Asset checks: images ≤ 5 MiB (SVG ≤ 1 MiB), ≤ 40 MP, magic-byte sniffed; SVG rejects `<!DOCTYPE`/`<!ENTITY`,
+- **Persistent workspace image upload is available on Open API / MCP (`templates:write`, 30 req/min/ws).** Call `POST /api/v1/templates/assets/upload-token` (MCP `create_pdf_template_asset_upload_token`) with `{ contentType, contentLength }` (static `image/webp` or sanitized `image/svg+xml`, unified ≤ 5 MiB), `PUT` raw bytes to `uploadUrl` with exact `requiredHeaders` (120 s TTL), then call `POST /api/v1/templates/assets/confirm` (MCP `confirm_pdf_template_asset_upload`) to receive `assetRef` (`asset:<sha256>`). Deleting (`DELETE /api/templates/assets/{sha256}`) and preview-proxying (`GET /api/templates/assets/{sha256}`) remain console-only. You can also reference `builtin:...` (`builtin:common/logo.svg`, `builtin:certificate/assets/seal.svg`, `builtin:certificate/assets/border.svg`, `builtin:ticket/assets/barcode.svg`, `builtin:card/logo.svg`).
+- Dynamic per-render images (photo/signature) are uploaded as static WebP or sanitized SVG (≤ 5 MiB) via
+  `POST /api/v1/render/batch-token` (MCP `create_render_batch_token`; 1..=200 files, `image/webp` or `image/svg+xml`, exact
+  `contentLength`) and referenced as `tmp:{batchId}/{fileId}.{webp|svg}` in `data` with the returned `batchToken`.
+- Asset checks: uploaded WebP/SVG **unified ≤ 5 MiB**, WebP ≤ 40 MP (static, exact RIFF length), magic-byte sniffed; SVG rejects `<!DOCTYPE`/`<!ENTITY`,
   `<script>`, `<foreignObject>`, `on*`, `javascript:`/`vbscript:`, external `href`/`url(...)`, `@import`.
   Remote `https://` fetch is off by default and never available on the tenant data plane. Full detail:
   [references/assets-and-images.md](references/assets-and-images.md).

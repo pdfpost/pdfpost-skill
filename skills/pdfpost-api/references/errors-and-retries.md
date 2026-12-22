@@ -105,9 +105,9 @@ The MCP server adds a `hint` for: `unauthorized`, `invalid_api_key`, `api_key_re
 | `email_template_routing_required` | Console publish before binding a channel/rule | Human binds routing in console. |
 | `mail_channel_not_configured` / `mail_channel_disabled` / `mail_channel_dns_not_verified` / `mail_channel_circuit_broken` | Route preflight: no channel/rule bound, channel disabled/DNS unverified/circuit-broken; `mail_channel_disabled`/`circuit_broken` may include `pausedReason`. Current delivery workers send only through BYO channels (`byo_resend`, `byo_smtp`, `byo_ses`); a route whose only channel is `managed_domain` is excluded and fails with `mail_channel_disabled` | Bind/choose a healthy BYO channel or fix DNS/circuit in console. |
 | `render_batch_token_invalid` | `batchToken` missing when `data` has `tmp:` refs, malformed/expired/tampered, wrong workspace/channel, or temp ref not in manifest — `billed:false` | Call `create_render_batch_token` again; pass `batchToken` + matching `tmp:` keys. |
-| `temp_asset_protocol_forbidden` | Dynamic image value in `data` uses `asset:`/`https://`/`data:` instead of `tmp:` — `billed:false` | Use `tmp:{batchId}/{fileId}.webp` via batch-token. |
+| `temp_asset_protocol_forbidden` | Dynamic image value in `data` uses `asset:`/`https://`/`data:` instead of `tmp:` — `billed:false` | Use `tmp:{batchId}/{fileId}.{webp|svg}` via batch-token. |
 | `temp_asset_not_found` | Referenced temp object missing/expired — `asset`, `billed:false` | Re-upload via batch-token. |
-| `temp_asset_invalid_webp` | Not a static WebP, RIFF length mismatch, animated, or >40 MP — `billed:false` | Re-encode as static WebP ≤512 KiB. |
+| `temp_asset_invalid_webp` | Not a static WebP, RIFF length mismatch, animated, or >40 MP — `billed:false` | Re-encode as static WebP ≤ 5 MiB (or use sanitized SVG ≤ 5 MiB). |
 | `asset_not_found` / `asset_invalid_format` / `asset_upload_token_invalid` / `asset_upload_not_found` / `asset_remote_disabled` / `asset_ssrf_blocked` / `remote_image_limit_exceeded` (extra `maxRemoteImages`, `billed:false`) | Template/data image reference or upload problems (missing workspace asset, bad MIME/content/length, expired/wrong-channel/wrong-key upload token, staging object not uploaded, remote fetching off, SSRF block, >20 unique remote URLs) | Upload persistent assets via `create_pdf_template_asset_upload_token` + PUT + `confirm_pdf_template_asset_upload` (or console); remote images require server allowlist. |
 | `csv_parse_failed` / `csv_mapping_invalid` / `csv_empty` | Console CSV batch only | Not Open API/MCP. |
 
@@ -153,8 +153,8 @@ The MCP server adds a `hint` for: `unauthorized`, `invalid_api_key`, `api_key_re
 | `error` | Status | Trigger |
 | --- | --- | --- |
 | `temp_asset_etag_mismatch` | `412` | Temporary WebP object changed after verification / ETag mismatch (`asset`, `billed:false`); re-upload and retry the render. |
-| `asset_too_large` | `413` | Template asset exceeds max (5 MiB raster, 1 MiB SVG; `maxBytes`, `billed:false`); console or Open API/MCP asset upload flow. |
-| `temp_asset_too_large` | `413` | Temporary WebP > 512 KiB (`maxBytes: 524288`, `billed:false`); re-encode. |
+| `asset_too_large` | `413` | Template asset exceeds unified max (5 MiB for WebP/SVG; `maxBytes`, `billed:false`); console or Open API/MCP asset upload flow. |
+| `temp_asset_too_large` | `413` | Temporary WebP/SVG > 5 MiB (`maxBytes: 5242880`, `billed:false`); compress or re-encode. |
 | *(plain-text `415`, no `error` code)* | `415` | Missing or non-`application/json` `Content-Type` on a JSON endpoint. MCP wraps as `http_415` if it reaches the API. | Send `Content-Type: application/json` (MCP does this automatically). |
 | `http_413` (plain 413; MCP code) | `413` | JSON request body exceeds the **effective ~2 MiB API limit** (the documented batch limit of 32 MiB is not yet enabled on the API). The body may be a plain-text rejection, not the standard error JSON, and may not carry `X-Request-Id`/rate headers because it is rejected before the handler; MCP wraps non-JSON errors as `http_413`. Fix: split `data`/`recipients` into smaller batches so each request body stays under ~2 MiB. No quota is charged. |
 

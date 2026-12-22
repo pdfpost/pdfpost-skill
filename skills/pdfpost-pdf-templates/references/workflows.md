@@ -319,7 +319,7 @@ Poll `GET /jobs/{jobId}` with backoff until `status` is `succeeded`, `partial_fa
 ## 8. Dynamic image flow (`tmp:` WebP + batch token)
 
 ```bash
-# 1) Request upload slots (only image/webp, 1..=524288 bytes, ≤ 200 per batch)
+# 1) Request upload slots (static image/webp or image/svg+xml, 1..=5242880 bytes, ≤ 200 per batch)
 curl -sS -X POST "$API/render/batch-token" -H "$AUTH" -H "Content-Type: application/json" \
   -d '{"files":[{"clientRef":"photo","contentType":"image/webp","contentLength":48210}]}'
 ```
@@ -341,7 +341,7 @@ Response:
   }],
   "putExpiresInSecs": 120,
   "tokenExpiresInSecs": 900,
-  "maxImageBytes": 524288
+  "maxImageBytes": 5242880
 }
 ```
 

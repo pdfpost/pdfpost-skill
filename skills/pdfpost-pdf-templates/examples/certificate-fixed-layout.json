@@ -364,7 +364,7 @@
       "type": "image",
       "required": false,
       "label": "Seal Image",
-      "description": "Seal image reference. Omit to use the builtin official seal; at render time a dynamic value must be tmp:{batchId}/{fileId}.webp",
+      "description": "Seal image reference. Omit to use the builtin official seal; at render time a dynamic value must be tmp:{batchId}/{fileId}.{webp|svg}",
       "default": "builtin:certificate/assets/seal.svg"
     }
   },
