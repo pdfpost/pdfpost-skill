@@ -17,7 +17,7 @@ PDFPost MCP is a **hosted remote Streamable HTTP service**. There is no stdio mo
 | Stdio / local package | **None.** No `command`/`args` client config; only remote HTTP entries |
 | Server identity | `serverInfo: {name: "pdfpost-mcp", title: "PDFPost", version: "0.1.0", websiteUrl: "https://pdfpost.app"}`; `instructions` (draft-only boundary, workflows, limits) is returned by `initialize` |
 | Tools | 28 tools, bare names on the wire (`get_workspace`, `render_pdf`, ...); usually displayed as `mcp__pdfpost__<tool>` |
-| Health / descriptor | `GET /api/healthz` → `{status:"ok", service:"pdfpost-mcp", version:"0.1.0", transport:"streamable-http", endpoint:"/api/mcp"}`; `GET /` → service descriptor JSON |
+| Health / descriptor | `GET /healthz` → `{status:"ok", service:"pdfpost-mcp", version:"0.1.0", transport:"streamable-http", endpoint:"/api/mcp"}`; `GET /` → service descriptor JSON |
 | Upstream API | Server-side `PDFPOST_API_BASE_URL` (default `https://api.pdfpost.app/api/v1`); a bare origin is normalized to `/api/v1` |
 | Runtime limits | Upstream timeout `PDFPOST_MCP_UPSTREAM_TIMEOUT_MS` default **60000 ms** (5000–600000); MCP request body `PDFPOST_MCP_MAX_BODY_BYTES` default **37748736** (36 MiB; 1024–64 MiB); route `maxDuration = 600`. **Effective tool-argument limit:** the upstream Open API currently enforces a default ~2 MiB JSON body limit, so arguments whose JSON body exceeds ~2 MiB fail with `413` / tool error `http_413` even though the MCP transport allows 36 MiB. |
 | Response headers | `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`; CORS headers only for allowlisted origins |
@@ -33,7 +33,7 @@ PDFPost MCP is a **hosted remote Streamable HTTP service**. There is no stdio mo
 | `GET /api/mcp` | `405` JSON `{error:"method_not_allowed", message:"...Use POST with Streamable HTTP JSON-RPC messages. SSE streams are not offered."}` + `Allow: POST, OPTIONS` |
 | `DELETE /api/mcp` | `405` (stateless sessions cannot be terminated) |
 | `/api/artifacts/*` | `404` — no MCP artifact route exists; artifact downloads go directly to PDFPost's R2 URL |
-| `GET /api/healthz`, `GET /` | `200` unauthenticated; health does not call the upstream API |
+| `GET /healthz`, `GET /` | `200` unauthenticated; health does not call the upstream API |
 
 ## Auth headers and key handling
 
@@ -323,15 +323,15 @@ API keys are **never** configured on the server; they come from each MCP request
 | `PDFPOST_MCP_MAX_BODY_BYTES` | `37748736` (36 MiB) | MCP request body max; `1024`–`64 MiB`. This is the MCP transport cap only; the upstream Open API currently enforces a default ~2 MiB JSON body limit, so larger payloads fail with `http_413`. If you raise the MCP/proxy limits, raise the API body limit too. |
 
 - `API Key` does not belong in `.env`, Docker images, or Git. The server has no artifact directory/TTL/public-URL config; `render_pdf` modes need no extra env.
-- Stateless and horizontally scalable: no shared volume, no session affinity. `GET /api/healthz` does not call upstream, so it stays 200 even if the API is unreachable (tool calls then surface `upstream_*` errors).
-- Health/root endpoints: `GET /api/healthz`, `GET /`. Both unauthenticated.
+- Stateless and horizontally scalable: no shared volume, no session affinity. `GET /healthz` does not call upstream, so it stays 200 even if the API is unreachable (tool calls then surface `upstream_*` errors).
+- Health/root endpoints: `GET /healthz`, `GET /`. Both unauthenticated.
 
 ## Verify and troubleshoot
 
 **Connectivity checks**
 
 ```bash
-curl -sS https://mcp.pdfpost.app/api/healthz
+curl -sS https://mcp.pdfpost.app/healthz
 # {"status":"ok","service":"pdfpost-mcp", ...}
 
 # Raw initialize (proves network + key shape + MCP transport)
