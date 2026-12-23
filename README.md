@@ -43,6 +43,18 @@ All repository documentation, skills, and comments are written in **English** (p
 
 ## Usage
 
+### Install with the skills CLI (skills.sh)
+
+This repository is published as the [`pdfpost-skill` pack on skills.sh](https://skills.sh/p/C5jznndQ32r2Hg0L). Install all four skills directly:
+
+```bash
+npx skills add https://skills.sh/p/C5jznndQ32r2Hg0L
+```
+
+The CLI requires Node.js >= 22.20 and installs into the current project by default. Pass `-g` for a user-wide install, `--skill <name>` to select individual skills, and `-a <agent>` to target a specific agent (for example `-a claude-code`). New installs fetch the latest pack contents; run `npx skills update` to pull updates. See the [skills CLI reference](https://www.skills.sh/docs/cli) for all commands and flags.
+
+### Manual installation
+
 Each `skills/<name>/` directory is a standalone standard Agent Skill that you can install into your harness's skills directory:
 
 - **Claude Code**: copy or symlink into `~/.claude/skills/` (or project `.claude/skills/`).
