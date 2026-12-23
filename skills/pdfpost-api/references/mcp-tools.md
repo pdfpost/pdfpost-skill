@@ -9,6 +9,7 @@
 - All 28 tools map 1:1 to the 28 Open API endpoints. Each sends `Authorization: Bearer <key>`, `Accept: application/json` (except stream render, `application/pdf`), `X-PDFPost-Source: mcp`, `User-Agent: PDFPost-MCP/0.1.0`. The client never sets `X-PDFPost-Source` or the key in tool arguments.
 - **Strict input schemas**: every tool uses a strict Zod object. Unknown arguments, missing required fields, wrong types, and out-of-range values are rejected by the MCP SDK **before** any upstream call (the call returns `isError: true`). Optional fields are `.optional()` only, **not nullable** — omit an optional field rather than sending `null`, except `computed` (explicitly `object | null`) and fields noted as nullable.
 - Common scalar limits: IDs (`templateId`, `versionId`, `emailTemplateId`, `jobId`, etc.) 1..=128 chars; `limit` 1..=100; `idempotencyKey` 1..=128; `batchToken` 1..=8192; `q` ≤ 512; `cursor` ≤ 2048; `tz` ≤ 64; `locale` ≤ 32; `schemaVersion` 1..=10; `filename` limits per tool.
+- **ID naming convention (strict, zero-alias):** PDF template and render tools take and return `templateId`; email template and delivery tools take and return `emailTemplateId`; PDF attachment slots inside email templates and deliveries use `pdfTemplateId` / `pdfVersionId`.
 - Idempotent retries: pass `idempotencyKey` on `render_pdf`, `render_pdf_batch`, `deliver_email`, `deliver_email_batch`, and reuse the exact same key + arguments. The MCP server does **not** auto-retry upstream calls.
 - Read tools (`get_*`, `list_*`, `validate_render`) have annotations `readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true`; write tools have `readOnlyHint: false, destructiveHint: false, openWorldHint: true`; only `update_pdf_template_draft` / `update_email_template_draft` set `idempotentHint: true`. `preview_pdf_template_version` is `readOnlyHint: false` because it writes an audit log.
 - No tool can publish, enable, disable, delete, duplicate, delete workspace assets, or edit template metadata/routing; no tool can create keys/workspaces. Persistent template assets (`asset:<sha256>`) can be uploaded/confirmed with `templates:write`. See "Draft-only boundary" in [SKILL.md](../SKILL.md).
@@ -130,7 +131,7 @@ Returns `{templateId, retentionDays, limit, maxLimit: 100, items[]}`. Rows inclu
 | `computed` | object \| null? | no | |
 | `sampleData` | object? (≤512 KiB) | no | Default `{}` |
 
-Creates `status:"unlaunched"`, `enabled:false`, plus initial draft. Returns `201` body (`id`, `draftVersionId`, `varCount`, `paginationMode`, `latestChangelog`, ...). Never publishes/enables. `sourceLibraryId` and `layout` together fail; in blank mode variables/computed/sampleData are ignored.
+Creates `status:"unlaunched"`, `enabled:false`, plus initial draft. Returns `201` body (`templateId`, `draftVersionId`, `varCount`, `paginationMode`, `latestChangelog`, ...). Never publishes/enables. `sourceLibraryId` and `layout` together fail; in blank mode variables/computed/sampleData are ignored.
 
 ### `create_pdf_template_version`
 
@@ -200,23 +201,23 @@ Free workspaces receive `403 plan_email_not_supported` on all of these. `templat
 
 ### `list_email_templates`
 
-`q?` (≤512), `status?` (`all|enabled|disabled|unlaunched|has_draft`, default `enabled`), `cursor?` (≤2048), `limit?` (1..=100, upstream default 20). Returns `{items, nextCursor}` with `id`, `status`, `activeVersionId`, `activeVersionNum`, `draftVersionId`, `attachmentCount`, `schemaHash`, `attachments`, merged `variables`, `usage30d {emailCount, deliveryRate}`.
+`q?` (≤512), `status?` (`all|enabled|disabled|unlaunched|has_draft`, default `enabled`), `cursor?` (≤2048), `limit?` (1..=100, upstream default 20). Returns `{items, nextCursor}` with `emailTemplateId`, `status`, `activeVersionId`, `activeVersionNum`, `draftVersionId`, `attachmentCount`, `schemaHash`, `attachments`, merged `variables`, `usage30d {emailCount, deliveryRate}`.
 
 ### `get_email_template`
 
-`templateId` (required); `versionId?` (must belong to this template; else `404`). Version resolution: `versionId` → active → draft. Returns metadata, masked `routing`, `metrics30d`, merged closed `inputSchema`, `attachments` (slot details with PDF status), `variables`, version info. Works for unlaunched/disabled templates; only delivery requires enabled+active.
+`emailTemplateId` (required); `versionId?` (must belong to this template; else `404`). Version resolution: `versionId` → active → draft. Returns `emailTemplateId`, metadata, masked `routing`, `metrics30d`, merged closed `inputSchema`, `attachments` (slot details with PDF status), `variables`, version info. Works for unlaunched/disabled templates; only delivery requires enabled+active.
 
 ### `list_email_template_versions`
 
-`templateId` (required). Returns `{emailTemplateId, hasDraft, limit: 25, items}`; no cursor.
+`emailTemplateId` (required). Returns `{emailTemplateId, hasDraft, limit: 25, items}`; no cursor.
 
 ### `get_email_template_version`
 
-`templateId`, `versionId` (both required). Returns `id`, `status`, `subject`, `bodyFormat`, `bodyContent`, `variables` (email-owned), `attachments` (full slot DTOs), `inheritedVariables`, `sampleData`, `schemaHash`, `changelog`, timestamps. Read before replacing a draft.
+`emailTemplateId`, `versionId` (both required). Returns `id`, `emailTemplateId`, `status`, `subject`, `bodyFormat`, `bodyContent`, `variables` (email-owned), `attachments` (full slot DTOs), `inheritedVariables`, `sampleData`, `schemaHash`, `changelog`, timestamps. Read before replacing a draft.
 
 ### `get_email_template_logs`
 
-`templateId` (required); `status?` (`succeeded|failed|processing`); `source?` (`api|agent|console`); `limit?` (1..=100, default 20). **No `channel` filter.** Recipients are masked; includes `emailVersionId`, `mailChannelId`, `routingMatchedBy`, `providerMessageId`, timings, billing fields.
+`emailTemplateId` (required); `status?` (`succeeded|failed|processing`); `source?` (`api|agent|console`); `limit?` (1..=100, default 20). **No `channel` filter.** Recipients are masked; includes `emailVersionId`, `mailChannelId`, `routingMatchedBy`, `providerMessageId`, timings, billing fields.
 
 ## Email template writes (Pro+)
 
@@ -237,13 +238,13 @@ Free workspaces receive `403 plan_email_not_supported` on all of these. `templat
 | `sampleData` | object? | no | ≤512 KiB |
 | `changelog` | string? (≤500) | no | Default `初始草稿` |
 
-Creates unlaunched + initial draft. Returns `id`, `draftVersionId`, `status:"unlaunched"`, `enabled:false`, `varCount`, `attachmentCount`, `schemaHash`, routing fields, `latestChangelog`. Conflicts in merged schema → `400 variable_schema_conflict`.
+Creates unlaunched + initial draft. Returns `emailTemplateId`, `draftVersionId`, `status:"unlaunched"`, `enabled:false`, `varCount`, `attachmentCount`, `schemaHash`, routing fields, `latestChangelog`. Conflicts in merged schema → `400 variable_schema_conflict`.
 
 ### `create_email_template_version`
 
 | Param | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `templateId` | string (1..=128) | yes | |
+| `emailTemplateId` | string (1..=128) | yes | |
 | `sourceVersionId` | string? (1..=128) | no | Clone source; must not be a draft; defaults to active version |
 | `subject` | string? (≤500) | no | Any direct content field triggers **direct mode** |
 | `bodyFormat` | `html \| text \| markdown`? | no | Direct mode; default `html` |
@@ -259,7 +260,7 @@ Direct mode requires at least one of `subject` / `bodyFormat` / `bodyContent` / 
 
 | Param | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `templateId` | string (1..=128) | yes | |
+| `emailTemplateId` | string (1..=128) | yes | |
 | `versionId` | string (1..=128) | yes | Must be a `draft` |
 | `subject` | string (≤500) | **yes** | Complete subject; no CR/LF/NUL |
 | `bodyFormat` | `html \| text \| markdown` | **yes** | |
@@ -269,7 +270,7 @@ Direct mode requires at least one of `subject` / `bodyFormat` / `bodyContent` / 
 | `sampleData` | object? | no | **Omitted → `{}` (clears)**; pass existing sampleData to preserve |
 | `changelog` | string? (≤500) | no | **Omitted → `""` (clears)**; pass existing changelog to preserve |
 
-Full replacement; only `draft` versions (`409 template_version_not_draft`). Returns `{versionId, schemaHash, varCount, attachmentCount, changelog, updatedAt}`.
+Full replacement; only `draft` versions (`409 template_version_not_draft`). Returns `{emailTemplateId, versionId, schemaHash, varCount, attachmentCount, changelog, updatedAt}`.
 
 ## Validation, upload slots, and rendering
 

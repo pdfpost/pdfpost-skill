@@ -48,7 +48,7 @@ Notes:
 
 ```json
 {
-  "id": "E6fG1hI4jK9",
+  "emailTemplateId": "E6fG1hI4jK9",
   "name": "Order confirmation",
   "description": "Sent when an order is confirmed",
   "status": "unlaunched",
@@ -74,13 +74,13 @@ Notes:
 
 ### 3.1 List — `GET /api/v1/email-templates`
 
-Query: `q` (case-insensitive substring over `name`/`description`), `status` (`all | enabled | disabled | unlaunched | has_draft`, default `enabled`; invalid → `400 invalid_template_params`), `cursor` (opaque keyset cursor by ascending `id`), `limit` (default 20, clamped 1..=100). Sorted by `id ASC`.
+Query: `q` (case-insensitive substring over `name`/`description`), `status` (`all | enabled | disabled | unlaunched | has_draft`, default `enabled`; invalid → `400 invalid_template_params`), `cursor` (opaque keyset cursor by ascending `emailTemplateId`), `limit` (default 20, clamped 1..=100). Sorted by `emailTemplateId ASC`.
 
 Each item contains:
 
 | Field | Notes |
 | --- | --- |
-| `id`, `name`, `description`, `status`, `enabled` | `status` is the derived template state |
+| `emailTemplateId`, `name`, `description`, `status`, `enabled` | `status` is the derived template state |
 | `activeVersionId`, `activeVersionNum`, `draftVersionId` | `activeVersionNum` (not `activeVersionNumber`) in this endpoint |
 | `attachmentCount`, `schemaHash` | `schemaHash` is nullable if no version exists |
 | `attachments` | Resolved attachment summary: `slotIndex`, `pdfTemplateId`, `pdfTemplateName`, `pdfVersionId` (**resolved**, not the configured pin), `pdfVersionNum`, `filenameRule`, `dataPath` |
@@ -98,7 +98,7 @@ Response fields:
 
 | Field | Notes |
 | --- | --- |
-| `templateId`, `id` | Same value |
+| `emailTemplateId` | Email template id (single canonical field; no `id` or `templateId` alias) |
 | `name`, `description`, `enabled` | — |
 | `templateStatus` | Derived template state: `enabled` / `disabled` / `unlaunched` |
 | `status` | Resolved version's status (`draft`/`active`/`published`) when a version exists; otherwise the template state |
@@ -248,7 +248,7 @@ Always `GET` the draft first, modify what you need, and send the complete intend
 
 Validation order on save: name/description (create only) → subject → bodyFormat → bodyContent size → interpolation → variables → attachment slots → sampleData object/size → changelog → (transaction) plan gate → PDF attachment resolution (`FOR SHARE`) → merged schema compile → draft status check → write. A merged-schema conflict is therefore reported after attachment validation; a non-draft version after schema validation.
 
-**Response `200 OK`**: `{ "versionId", "schemaHash", "varCount", "attachmentCount", "changelog", "updatedAt" }`.
+**Response `200 OK`**: `{ "emailTemplateId", "versionId", "schemaHash", "varCount", "attachmentCount", "changelog", "updatedAt" }`.
 
 ### Create vs update vs create-version
 

@@ -27,7 +27,7 @@ if command -v python3 >/dev/null 2>&1; then
 import json
 with open("draft-create-pdf-response.json", encoding="utf-8") as fh:
     d = json.load(fh)
-print(f"templateId={d.get('id')} draftVersionId={d.get('draftVersionId')} status={d.get('status')}")
+print(f"templateId={d.get('templateId')} draftVersionId={d.get('draftVersionId')} status={d.get('status')}")
 print("Next: iterate with 11-draft-update-pdf.sh, preview with 12-preview-pdf-draft.sh, then a human publishes/enables in the console.")
 PY
 fi

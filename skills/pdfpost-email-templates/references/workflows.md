@@ -31,7 +31,7 @@ Response `201` highlights:
 
 ```json
 {
-  "id": "E7oRdErC1a2",
+  "emailTemplateId": "E7oRdErC1a2",
   "status": "unlaunched",
   "enabled": false,
   "activeVersionId": null,
@@ -112,7 +112,7 @@ Goal: attach two enabled PDF templates, isolate their data with `dataPath`, deli
 
 **4. Create the template** with [`invoice-email-with-pdf-attachment.json`](../examples/invoice-email-with-pdf-attachment.json). It binds routing rule `R2sT5uV8wX1` (adjust to a real rule that resolves to BYO channels). MCP: `create_email_template` with the same fields.
 
-Response `201` highlights: `id: "E6fG1hI4jK9"`, `draftVersionId: "EV9mN2pQ4rS"`, `attachmentCount: 2`, `varCount: 2` (email-owned only), `schemaHash` (now includes the slots).
+Response `201` highlights: `emailTemplateId: "E6fG1hI4jK9"`, `draftVersionId: "EV9mN2pQ4rS"`, `attachmentCount: 2`, `varCount: 2` (email-owned only), `schemaHash` (now includes the slots).
 
 **5. Inspect the merged contract** (`get_email_template`):
 
@@ -144,9 +144,9 @@ curl -sS -X PUT "https://api.pdfpost.app/api/v1/email-templates/E6fG1hI4jK9/vers
   -d @examples/draft-update-request.json
 ```
 
-MCP: `update_email_template_draft` with `templateId`, `versionId`, and the same required four fields plus `attachments`, `sampleData`, `changelog`. Remember: omitted `attachments` → `[]`, `sampleData` → `{}`, `changelog` → `""`.
+MCP: `update_email_template_draft` with `emailTemplateId`, `versionId`, and the same required four fields plus `attachments`, `sampleData`, `changelog`. Remember: omitted `attachments` → `[]`, `sampleData` → `{}`, `changelog` → `""`.
 
-Response `200`: `{ "versionId", "schemaHash", "varCount": 3, "attachmentCount": 2, "changelog", "updatedAt" }`.
+Response `200`: `{ "emailTemplateId", "versionId", "schemaHash", "varCount": 3, "attachmentCount": 2, "changelog", "updatedAt" }`.
 
 **4. Re-read the merged contract** (`get_email_template`). `inputSchema.properties` now includes `buyerReference`; `required` does not. The `schemaHash` changed.
 

@@ -27,7 +27,7 @@ if command -v python3 >/dev/null 2>&1; then
 import json
 with open("draft-create-email-response.json", encoding="utf-8") as fh:
     d = json.load(fh)
-print(f"emailTemplateId={d.get('id')} draftVersionId={d.get('draftVersionId')} status={d.get('status')}")
+print(f"emailTemplateId={d.get('emailTemplateId')} draftVersionId={d.get('draftVersionId')} status={d.get('status')}")
 print("Next: iterate with 14-draft-update-email.sh; a human publishes/enables in the console before delivery.")
 PY
 fi

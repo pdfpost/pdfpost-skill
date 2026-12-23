@@ -88,8 +88,8 @@ Create payload — `POST /api/v1/templates` (MCP `create_pdf_template`). Full ru
 }
 ```
 
-Response `201` includes `id` (templateId), `draftVersionId`, `status: "unlaunched"`, `enabled: false`,
-`activeVersionId: null`, `varCount`, `paginationMode`, `latestChangelog`; save `id` and `draftVersionId` (e.g.
+Response `201` includes `templateId`, `draftVersionId`, `status: "unlaunched"`, `enabled: false`,
+`activeVersionId: null`, `varCount`, `paginationMode`, `latestChangelog`; save `templateId` and `draftVersionId` (e.g.
 `K7mN2pQ9xR4`, `V9mN4pQ2xR7`). `POST /api/v1/templates/{id}/versions` (MCP `create_pdf_template_version`, `201`)
 creates a draft version with the same fields: direct mode uses `layout`; clone mode omits `layout` and passes
 `sourceVersionId` (defaults to active; must exist and not be a draft); an existing draft → `409 draft_already_exists`.

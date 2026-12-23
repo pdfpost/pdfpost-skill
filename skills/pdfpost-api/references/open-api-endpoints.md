@@ -188,7 +188,7 @@ Response `201`:
 
 ```json
 {
-  "id": "K7mN2pQ9xR4",
+  "templateId": "K7mN2pQ9xR4",
   "name": "Agent Packing Slip",
   "description": "Draft authored by Open API",
   "category": "logistics",
@@ -647,9 +647,9 @@ All email endpoints return `403 plan_email_not_supported` on Free (with `upgrade
 
 ### 17. `GET /api/v1/email-templates` — `templates:read`
 
-Query: `q` (ILIKE name/description), `status` (`all|enabled|disabled|unlaunched|has_draft`, default `enabled`), `cursor` (opaque keyset over `id`), `limit` (default `20`, clamped `1..=100`). Invalid status/cursor → `400 invalid_template_params`.
+Query: `q` (ILIKE name/description), `status` (`all|enabled|disabled|unlaunched|has_draft`, default `enabled`), `cursor` (opaque keyset over `emailTemplateId`), `limit` (default `20`, clamped `1..=100`). Invalid status/cursor → `400 invalid_template_params`.
 
-Response `200`: `{ items, nextCursor }`. Item fields: `id`, `name`, `description`, `status`, `enabled`, `activeVersionId`, `activeVersionNum`, `draftVersionId`, `attachmentCount`, `schemaHash`, `attachments[]`, `variables[]` (merged), `usage30d {emailCount, deliveryRate}`, `updatedAt`. No active version → variables/attachments fall back to the draft.
+Response `200`: `{ items, nextCursor }`. Item fields: `emailTemplateId`, `name`, `description`, `status`, `enabled`, `activeVersionId`, `activeVersionNum`, `draftVersionId`, `attachmentCount`, `schemaHash`, `attachments[]`, `variables[]` (merged), `usage30d {emailCount, deliveryRate}`, `updatedAt`. No active version → variables/attachments fall back to the draft.
 
 - `usage30d.emailCount` = last-30-day `req_total`; `deliveryRate` prefers `delivered / (delivered + bounced)`, else `succeeded / total`.
 
@@ -674,11 +674,11 @@ Body:
 
 Creates `status:"unlaunched"`, `enabled:false`, one initial `draft`. Validates plan, routing binding, attachments (published PDF templates, version pins), merged schema (`variable_schema_conflict`), and template interpolation.
 
-Response `201`: `{ id, name, description, status: "unlaunched", enabled: false, activeVersionId: null, activeVersionNumber: null, draftVersionId, varCount, attachmentCount, schemaHash, mailBindingType, mailChannelId, mailRoutingRuleId, latestChangelog, createdAt, updatedAt }`. `created_by`/`updated_by` = `api_key:<keyId>`.
+Response `201`: `{ emailTemplateId, name, description, status: "unlaunched", enabled: false, activeVersionId: null, activeVersionNumber: null, draftVersionId, varCount, attachmentCount, schemaHash, mailBindingType, mailChannelId, mailRoutingRuleId, latestChangelog, createdAt, updatedAt }`. `created_by`/`updated_by` = `api_key:<keyId>`.
 
 ### 19. `GET /api/v1/email-templates/{id}` — `templates:read`
 
-Query: `versionId?` (must belong to this template; else `404`). Target version resolution: `versionId` → active → draft. Returns metadata, masked `routing` (`null` / `channel` / `rule` summary), `metrics30d {emailCount, emailDeltaPct, deliveryRate, failedCount, pdfCount}`, merged `inputSchema`, `attachments`, `variables`, `versionId`, `versionNumber`, `schemaHash`, `templateStatus`, `status` (target version's status or template status), `enabled`, `activeVersionId`, `draftVersionId`, `attachmentCount`, `latestChangelog`, `createdBy`/`updatedBy`, timestamps. Works for unlaunched/disabled templates (no `template_disabled`).
+Query: `versionId?` (must belong to this template; else `404`). Target version resolution: `versionId` → active → draft. Returns `emailTemplateId`, metadata, masked `routing` (`null` / `channel` / `rule` summary), `metrics30d {emailCount, emailDeltaPct, deliveryRate, failedCount, pdfCount}`, merged `inputSchema`, `attachments`, `variables`, `versionId`, `versionNumber`, `schemaHash`, `templateStatus`, `status` (target version's status or template status), `enabled`, `activeVersionId`, `draftVersionId`, `attachmentCount`, `latestChangelog`, `createdBy`/`updatedBy`, timestamps. Works for unlaunched/disabled templates (no `template_disabled`).
 
 `attachments[]` entries: `{slotIndex, pdfTemplateId, pdfTemplateName, pdfTemplateEnabled, pdfActiveVersionNumber, pdfVersionId, filenameRule, dataPath}`. `inputSchema` is closed (`additionalProperties: false`), merging email-owned variables with each attachment's PDF variables (`dataPath` creates a nested namespace).
 
@@ -718,7 +718,7 @@ Full replacement of a **draft** email version (same structure as console `W08-E`
 | `sampleData` | object? | no | Omitted → `{}` (**clears**); pass existing sampleData to preserve |
 | `changelog` | string? | no | Omitted → `""` (**clears**); pass existing changelog to preserve |
 
-Only `draft` versions are writable → otherwise `409 template_version_not_draft`; missing → `404 not_found`; invalid/conflicting schema → `400 variable_schema_conflict` or `400 invalid_template_params`. Response `200`: `{ versionId, schemaHash, varCount, attachmentCount, changelog, updatedAt }`.
+Only `draft` versions are writable → otherwise `409 template_version_not_draft`; missing → `404 not_found`; invalid/conflicting schema → `400 variable_schema_conflict` or `400 invalid_template_params`. Response `200`: `{ emailTemplateId, versionId, schemaHash, varCount, attachmentCount, changelog, updatedAt }`.
 
 ---
 
@@ -834,7 +834,7 @@ Do not invent or call these on `/api/v1/*`. Ask a human to perform them in the c
 | Endpoint | Pagination | Ordering | Defaults / caps |
 | --- | --- | --- | --- |
 | `GET /templates` | `cursor` + `limit` → `nextCursor` | `templateId ASC` | limit `50`, clamped `1..=100` |
-| `GET /email-templates` | `cursor` + `limit` → `nextCursor` | `id ASC` | limit `20`, clamped `1..=100` |
+| `GET /email-templates` | `cursor` + `limit` → `nextCursor` | `emailTemplateId ASC` | limit `20`, clamped `1..=100` |
 | `GET /templates/{id}/versions`, `GET /email-templates/{id}/versions` | none; hard cap 25 | draft first, version desc, created desc | `limit: 25` in response |
 | `GET /templates/{id}/logs`, `GET /email-templates/{id}/logs` | none | `createdAt DESC` | limit default `20`, clamped `1..=100`; plan retention cutoff |
 | `GET /overview` | none | fixed buckets (`trendGranularity` by range) | `range` default `7d`; `tz` default `UTC` |
