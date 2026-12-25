@@ -28,7 +28,7 @@ Scripts require `curl` (and optionally `python3` to pretty-extract `jobId`/`down
 | [05-create-batch-token.sh](05-create-batch-token.sh) | `POST /render/batch-token` | `render` | WebP upload slots; 60/min; token 900 s; PUT URL 120 s. |
 | [06-render-batch.sh](06-render-batch.sh) | `POST /render/batch` | `render` | `202` + `jobId` + `statusUrl`; ZIP; per-item billing; idempotency key. |
 | [07-get-job.sh](07-get-job.sh) | `GET /jobs/{jobId}` | `render` / `email` by job type | Poll with backoff; usage `./07-get-job.sh <jobId>`. |
-| [08-deliver.sh](08-deliver.sh) | `POST /deliver` | `email` + Pro/Business | `202` + `jobId` + `pollUrl`; omit `attachments` for template defaults. |
+| [08-deliver.sh](08-deliver.sh) | `POST /deliver` | `email` + Pro/Business | `202` + `jobId` + `pollUrl` + `estimatedAttachments`; email-only `data` + slot-ordered `attachments`. |
 | [09-deliver-batch.sh](09-deliver-batch.sh) | `POST /deliver/batch` | `email` + Pro/Business | `202` + `jobId` + `total` + `pollUrl`. |
 | [10-draft-create-pdf.sh](10-draft-create-pdf.sh) | `POST /templates` | `templates:write` | `201` unlaunched template + initial draft; publish/enable only in console. |
 | [11-draft-update-pdf.sh](11-draft-update-pdf.sh) | `PUT /templates/{id}/versions/{version_id}` | `templates:write` | Full replacement; `layout` + `variables` required; `computed:null` clears. Uses `PDF_TEMPLATE_ID`/`PDF_DRAFT_VERSION_ID` env overrides. |
@@ -49,8 +49,8 @@ Each script fails non-zero on a non-success HTTP status and prints the response 
 | [render-request-artifact.json](render-request-artifact.json) | `04-render-artifact.sh` | `output:"artifact"`; `downloadUrl` returned in the response. |
 | [render-batch-request.json](render-batch-request.json) | `06-render-batch.sh` | 2 records; `filename` = ZIP name (≤120 chars output); `filenameRule` ≤240 chars. |
 | [batch-token-request.json](batch-token-request.json) | `05-create-batch-token.sh` | Static `image/webp` or `image/svg+xml`; `contentLength` 1..=5242880 (5 MiB). |
-| [deliver-request.json](deliver-request.json) | `08-deliver.sh` | Single recipient; explicit attachment slot override (`pdfTemplateId`, `filenameRule`). |
-| [deliver-batch-request.json](deliver-batch-request.json) | `09-deliver-batch.sh` | Two recipients; per-recipient `data`. |
+| [deliver-request.json](deliver-request.json) | `08-deliver.sh` | Single recipient; email-only `data` + slot-ordered `attachments` (`pdfTemplateId`, `data`). |
+| [deliver-batch-request.json](deliver-batch-request.json) | `09-deliver-batch.sh` | Two recipients; per-recipient email-only `data` + per-recipient `attachments` (no top-level `attachments`). |
 | [draft-create-pdf-request.json](draft-create-pdf-request.json) | `10-draft-create-pdf.sh` | Minimal valid Scene JSON layout (`unit/page/fonts/pages`), variables, sampleData; `category:"logistics"`. |
 | [draft-update-pdf-request.json](draft-update-pdf-request.json) | `11-draft-update-pdf.sh` | Full replacement: complete `layout` + `variables`, `computed:null`, `sampleData`, `changelog`. |
 | [draft-create-email-request.json](draft-create-email-request.json) | `13-draft-create-email.sh` | Email variables `customerName`/`invoiceNo`; no attachments. |

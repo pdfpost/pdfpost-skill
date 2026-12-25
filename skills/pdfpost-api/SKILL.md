@@ -8,7 +8,7 @@ description: Call the PDFPost Open API (/api/v1) and hosted MCP server (28 endpo
 This is the operational skill for PDFPost's **Open API** (`https://api.pdfpost.app/api/v1`, 28 endpoints) and **hosted MCP server** (`https://mcp.pdfpost.app/api/mcp`, the same 28 capabilities as tools). Both are authenticated with one `ppk_...` API key and enforce the same scopes, plan gates, quotas, and limits.
 
 - Authoring a **PDF template's scene JSON** (`layout`, elements, variables, computed, controlled Liquid bindings, assets)? Read [pdfpost-pdf-templates](../pdfpost-pdf-templates/SKILL.md).
-- Authoring **email content, merged variables, attachments, or routing**? Read [pdfpost-email-templates](../pdfpost-email-templates/SKILL.md).
+- Authoring **email content, email variables, PDF attachment slots, or routing**? Read [pdfpost-email-templates](../pdfpost-email-templates/SKILL.md).
 - New to PDFPost and unsure which skill to load? Start at [pdfpost](../pdfpost/SKILL.md).
 
 ## When to use this skill
@@ -93,7 +93,7 @@ DeepSeek Harness (full block):
 
 1. `get_workspace` / `GET /workspace` — confirm `planCode`, `allowEmailDelivery`, `entitlements`, remaining quota, and **which scopes the key has** (`apiKey.scopes`). `quota` may be `null` before a quota period exists.
 2. `list_pdf_templates` / `GET /templates` — defaults to `status=enabled`. Pass `status=all` (or `unlaunched`, `disabled`, `has_draft`) to see drafts/unlaunched templates. Filter with `q`, `category`; paginate with `cursor` + `limit` (default 50, max 100). Email: `list_email_templates` (default 20, max 100).
-3. `get_pdf_template` / `GET /templates/{id}` — read the full closed `inputSchema` (`additionalProperties: false`), `variables`, `computedSummary`, `metrics30d`, and `status`. Unlaunched templates fall back to the draft schema. Email: `get_email_template` returns the merged email+attachment `inputSchema`, routing summary, and attachments.
+3. `get_pdf_template` / `GET /templates/{id}` — read the full closed `inputSchema` (`additionalProperties: false`), `variables`, `computedSummary`, `metrics30d`, and `status`. Unlaunched templates fall back to the draft schema. Email: `get_email_template` returns the email-only `inputSchema`, per-slot PDF attachment schemas (`attachments[].{inputSchema, variables, sampleData}`), and routing summary.
 
 ### 2. Render a PDF (synchronous)
 
@@ -114,11 +114,11 @@ DeepSeek Harness (full block):
 
 ### 4. Deliver email (asynchronous, Pro+)
 
-1. Confirm Pro/Business, `email` scope, and a published + enabled email template (`get_email_template` → check `enabled`, `activeVersionId`, merged `inputSchema`).
-2. `deliver_email` / `POST /deliver` for one `to` plus optional `cc` (≤10), `replyTo`, `data`, `attachments`, and optional `channelId` **or** `routingRuleId` (mutually exclusive; omit both to use the template binding).
-   - Omit `attachments` to use the template's default slots; pass `[]` to send none; pass a full slot array to override (`pdfTemplateId`, optional `pdfVersionId`, `filenameRule`, optional `dataPath`). Every attachment PDF must be enabled with an active/published version (`400 attachment_pdf_not_published`).
-3. `deliver_email_batch` / `POST /deliver/batch` accepts `recipients[]` (`1..=max_batch_size`, each `{to, cc?, replyTo?, data?}`); any invalid recipient/schema rejects the whole batch (`422 schema_validation_failed`, 0 quota).
-4. Both return `202` + `jobId`; poll `get_job` until terminal. Delivery quota is reserved at submission, charged on successful send; failed renders/synchronous SMTP failures release it; a later hard bounce does not refund. `get_job` exposes `deliverySummary {queued, sending, delivered, bounced, complained, failed}` and, for a succeeded single delivery, `messageId`/`channelId`/`routingMatchedBy`.
+1. Confirm Pro/Business, `email` scope, and a published + enabled email template (`get_email_template` → check `enabled`, `activeVersionId`, email `inputSchema`, and per-slot `attachments[]` PDF schemas).
+2. `deliver_email` / `POST /deliver` for one `to` plus optional `cc` (≤10), `replyTo`, email-only `data` (for `subject`, `bodyContent`, and attachment `filenameRule`), slot-ordered `attachments: [{pdfTemplateId, data?}]`, and optional `channelId` **or** `routingRuleId` (mutually exclusive; omit both to use the template binding).
+   - `attachments` must match the template version's defined slots in exact count and `pdfTemplateId` order (no runtime slot override; omit or pass `[]` only when the template defines 0 attachment slots). Pass `data: {}` on any slot to skip validating, rendering, attaching, and billing that PDF. Every non-skipped attachment PDF must be enabled with an active/published version (`400 attachment_pdf_not_published`).
+3. `deliver_email_batch` / `POST /deliver/batch` accepts `recipients[]` (`1..=max_batch_size`, each `{to, cc?, replyTo?, data?, attachments?: [{pdfTemplateId, data?}]}`) with **no top-level `attachments` field**; any invalid recipient/schema rejects the whole batch (`422 schema_validation_failed`, 0 quota).
+4. Both return `202` + `jobId`; poll `get_job` until terminal. Delivery quota is reserved at submission (1 email + active non-skipped PDF slots per recipient), charged on successful send; failed renders/synchronous SMTP failures release it; a later hard bounce does not refund. `get_job` exposes `deliverySummary {queued, sending, delivered, bounced, complained, failed}` and, for a succeeded single delivery, `messageId`/`channelId`/`routingMatchedBy`.
 5. Routing, channels, bounces, and content authoring: [pdfpost-email-templates](../pdfpost-email-templates/SKILL.md).
 
 ### 5. Draft authoring loop (API/MCP write path)
@@ -190,7 +190,7 @@ Always fetch the current version first and send the complete intended state. `cr
 
 - Supported on `POST /render`, `POST /render/batch`, `POST /deliver`, `POST /deliver/batch` via header `Idempotency-Key` (max 128 chars) or MCP `idempotencyKey`. Keys are scoped per workspace + endpoint.
 - **24-hour replay window.** Same key + same payload within 24 h → the original result is replayed: `render` in `stream` mode returns the PDF with `X-Billed-Pdf: 0` and `X-Idempotent-Replay: true`; in `artifact` mode it returns the artifact JSON with `billedPdf: 0`, `idempotentReplay: true`, and a freshly signed 15-minute URL (if the artifact is gone it re-renders deterministically without charging); `render/batch` and `deliver*` return the original `202` body (same `jobId`, no re-enqueue, no new charge).
-- **Same key + different payload** → `409 idempotency_key_payload_mismatch` (`billed: false`). For `render`, `output` is part of the hash in `artifact` mode; for `deliver*`, the canonical request body is hashed — send the identical JSON on retries (e.g. omitting `attachments` and sending `[]` differ).
+- **Same key + different payload** → `409 idempotency_key_payload_mismatch` (`billed: false`). For `render`, `output` is part of the hash in `artifact` mode; for `deliver*`, the canonical request body is hashed — send the identical JSON on retries (including slot-ordered `attachments` arrays and each slot's `data`).
 - **Concurrent same-key request** while the first is still in flight → `409 idempotency_key_in_progress` (`retryAfterSecs: 2`); retry shortly, or simply poll your job if the first call may have succeeded.
 - **Failures release the key** (validation errors, quota errors, upstream errors, billing failures): retry with the same key and payload after fixing the cause. A completed request is replayed for 24 h; after expiry the same key is treated as new.
 - **Never blindly retry a billed call** without an idempotency key, and never silently switch payload/key. `render_pdf` stream mode with no key, and `deliver*` without a key, can charge twice.
@@ -254,4 +254,4 @@ Full code matrix, billed/retryable classification, idempotency semantics, and pl
 
 - [pdfpost](../pdfpost/SKILL.md) — entry point, system model, lifecycle, and hard rules.
 - [pdfpost-pdf-templates](../pdfpost-pdf-templates/SKILL.md) — scene JSON v2 layout, controlled Shopify Liquid bindings, computed formulas, images/assets, validation limits.
-- [pdfpost-email-templates](../pdfpost-email-templates/SKILL.md) — email template JSON, merged schema, attachments, routing/channels, delivery receipts.
+- [pdfpost-email-templates](../pdfpost-email-templates/SKILL.md) — email template JSON, separated email and per-slot PDF schemas, attachments, routing/channels, delivery receipts.

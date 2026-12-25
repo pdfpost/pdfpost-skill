@@ -2,8 +2,8 @@
 # Full-replacement update of an email DRAFT version (Pro/Business + templates:write).
 # Required: subject, bodyFormat, bodyContent, variables. Omitted attachments -> [], sampleData -> {},
 # changelog -> "" (CLEARED). Always read the version first and resend every field you want to keep.
-# Attachment slots: pdfTemplateId, pdfVersionId?, filenameRule (1..240), dataPath?. Attached PDF templates
-# must be enabled with an active/published version. Changing slots changes the merged inputSchema.
+# Attachment slots: pdfTemplateId, pdfVersionId?, filenameRule (1..240). Attached PDF templates
+# must be enabled with an active/published version. Each slot keeps its own PDF inputSchema.
 set -euo pipefail
 
 : "${PDFPOST_API_KEY:?Set PDFPOST_API_KEY to a ppk_ API key}"

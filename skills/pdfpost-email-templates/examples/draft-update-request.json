@@ -28,34 +28,18 @@
     {
       "pdfTemplateId": "K7mN2pQ9xR4",
       "pdfVersionId": null,
-      "filenameRule": "Invoice-{{invoiceNo}}.pdf",
-      "dataPath": "invoice"
+      "filenameRule": "Invoice-{{invoiceNo}}.pdf"
     },
     {
       "pdfTemplateId": "P4kT8mR2wQ6",
       "pdfVersionId": null,
-      "filenameRule": "Packing-List-{{invoiceNo}}.pdf",
-      "dataPath": "packing"
+      "filenameRule": "Packing-List-{{invoiceNo}}.pdf"
     }
   ],
   "sampleData": {
     "customerName": "Harbor Freight GmbH",
     "invoiceNo": "INV-2026-0812",
-    "buyerReference": "PO-88421",
-    "invoice": {
-      "consignee": {
-        "name": "Harbor Freight GmbH"
-      },
-      "amount": 12480.5,
-      "currency": "EUR"
-    },
-    "packing": {
-      "cartons": 24,
-      "grossWeightKg": 486.2,
-      "shipper": {
-        "name": "Northwood Logistics Co., Ltd."
-      }
-    }
+    "buyerReference": "PO-88421"
   },
   "changelog": "Add optional buyer reference to the body"
 }

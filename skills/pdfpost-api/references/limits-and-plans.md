@@ -72,7 +72,7 @@ Quota is reserved per request (`quota_reservations` with a TTL) and settled/rele
 | Email template `bodyContent` | ≤ 512 KiB | Bytes, not characters. |
 | Email `subject` | ≤ 500 chars | Forbids `\r`, `\n`, `\0`; trimmed. |
 | Email variable types | `string \| number \| boolean \| date \| enum` | Email-owned variables only; no `image`/`array`/`object`; dotted keys 1..=4 segments. PDF variables instead allow `string \| number \| boolean \| image \| color \| array`. |
-| Attachment slots | ≤ 10 (`slotIndex` 0..=9) | `{pdfTemplateId, pdfVersionId?, filenameRule, dataPath?}`; `filenameRule` 1..=240 chars, no CR/LF/NUL; `dataPath` dotted 1..=4 segments. |
+| Attachment slots | ≤ 10 (`slotIndex` 0..=9) | Template slot: `{pdfTemplateId, pdfVersionId?, filenameRule}`; `filenameRule` 1..=240 chars, no CR/LF/NUL. Duplicate `pdfTemplateId` allowed (disambiguated by slot order). |
 
 ## Render, batch, and temporary image limits
 
@@ -101,7 +101,7 @@ Quota is reserved per request (`quota_reservations` with a TTL) and settled/rele
 | `to` | One valid email address | Strict single-recipient body for `POST /deliver`; use `/deliver/batch` for many. |
 | `cc` | ≤ 10 unique addresses | `to + cc <= 11`; over → `400 recipient_limit_exceeded` with `maxCc: 10`, `billed: false`. |
 | `recipients[]` (batch) | `1..=max_batch_size` (Pro 100 / Business 200; Free disabled) | Over → `400 batch_limit_exceeded`; empty → `400 invalid_template_params`. Any recipient/schema failure rejects the whole batch (`422 schema_validation_failed`, 0 quota). |
-| Attachment slots | ≤ 10 per message | Omit `attachments` to use the template's default slots; `[]` sends none; explicit array overrides. |
+| Attachment slots | ≤ 10 per message | Slot-ordered `[{pdfTemplateId, data?}]` matching template version slots (no runtime override); `data: {}` skips rendering, attachment, and PDF quota for that slot. |
 | Rendered attachments | ≤ 18 MiB total per message | Original bytes combined. On the async `deliver*` path the worker aborts before sending and records `attachments_size_exceeded` on the job item (quota released); the console test-send endpoint returns `400 attachments_size_exceeded` (`actualBytes`, `maxBytes`, `billed: false`). |
 | Attachment PDF template | Must be enabled with active/published version | Otherwise `400 attachment_pdf_not_published`; optional `pdfVersionId` pin must belong to the PDF template and be `active`/`published`. |
 | Email template for delivery | Enabled + active version | Unlaunched/disabled template (`enabled=false`) → `400 email_template_disabled` (checked first); `email_template_has_no_active_version` is only reachable for an enabled template with no active version (console enable/defensive); explicit draft `versionId` → `400 invalid_template_params`; unknown `versionId` → `404 not_found`. |
@@ -161,7 +161,7 @@ Use this when building `POST /api/v1/templates`, `POST /api/v1/email-templates`,
 | `computed` | optional object or `null` | n/a | PDF only; on draft update omitted/`null` clears it. |
 | `sampleData` | optional object, ≤ 512 KiB | optional object, ≤ 512 KiB | Must be an object. |
 | `subject` / `bodyFormat` / `bodyContent` | n/a | optional on create; `bodyFormat` `html\|text\|markdown` (default `html`); subject ≤ 500; body ≤ 512 KiB | On update all three are required. |
-| `attachments` | n/a | optional array ≤ 10 slots; default `[]` | Slot: `{pdfTemplateId, pdfVersionId?, filenameRule, dataPath?}`. |
+| `attachments` | n/a | optional array ≤ 10 slots; default `[]` | Slot: `{pdfTemplateId, pdfVersionId?, filenameRule}` (duplicate `pdfTemplateId` allowed). |
 | `mailBindingType` / `mailRoutingRuleId` / `mailChannelId` | n/a | optional; `rule` requires rule id and no channel id; `channel` requires channel id and no rule id; IDs must belong to the workspace | Omit all to leave the draft unbound; a human must bind before publish. |
 
 ## Public anonymous plane (for separation only)
@@ -174,4 +174,4 @@ Not part of the 26 `/api/v1/*` endpoints and not authenticated by API keys: `/ap
 - **"Scale plan exists."** Only `free`, `pro`, and `business` exist.
 - **"Pro workspace handshake returns `maxPdfTemplates: 100`."** No — it returns `null` (unlimited).
 - **"MCP body limit = API batch limit = 32 MiB."** MCP request body defaults to 36 MiB and the documented batch payload limit is 32 MiB, but the current API enforces a **2 MiB** default JSON body limit; payloads above ~2 MiB return `413` (MCP `http_413`). Treat ~2 MiB as the effective request-body ceiling and split large batches.
-- Email attachment slot fields are `pdfTemplateId`, `pdfVersionId`, `filenameRule`, and `dataPath`.
+- Email attachment slot fields on templates are `pdfTemplateId`, `pdfVersionId`, and `filenameRule`. On deliveries, each slot payload is `{pdfTemplateId, data?}` (`data: {}` skips that slot).

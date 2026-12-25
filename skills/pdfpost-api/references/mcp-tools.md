@@ -32,7 +32,7 @@
 | 12 | `confirm_pdf_template_asset_upload` | `POST /templates/assets/confirm` | `templates:write` | Step 2 of 2: verify, dedupe & persist as `asset:<sha256>` (delete stays console-only) |
 | 13 | `get_pdf_template_logs` | `GET /templates/{id}/logs` | `logs:read` | Recent PDF template audit logs (≤100) |
 | 14 | `list_email_templates` | `GET /email-templates` | `templates:read` + Pro+ | Discover email templates (default `status=enabled`) |
-| 15 | `get_email_template` | `GET /email-templates/{id}` | `templates:read` + Pro+ | Metadata, routing summary, merged `inputSchema`, attachments |
+| 15 | `get_email_template` | `GET /email-templates/{id}` | `templates:read` + Pro+ | Metadata, routing summary, email `inputSchema`, per-slot PDF attachment schemas, metrics |
 | 16 | `create_email_template` | `POST /email-templates` | `templates:write` + Pro+ | Create unlaunched email template + initial draft |
 | 17 | `list_email_template_versions` | `GET /email-templates/{id}/versions` | `templates:read` + Pro+ | Latest ≤25 email versions |
 | 18 | `get_email_template_version` | `GET /email-templates/{id}/versions/{version_id}` | `templates:read` + Pro+ | Full email version content |
@@ -201,11 +201,11 @@ Free workspaces receive `403 plan_email_not_supported` on all of these. `templat
 
 ### `list_email_templates`
 
-`q?` (≤512), `status?` (`all|enabled|disabled|unlaunched|has_draft`, default `enabled`), `cursor?` (≤2048), `limit?` (1..=100, upstream default 20). Returns `{items, nextCursor}` with `emailTemplateId`, `status`, `activeVersionId`, `activeVersionNum`, `draftVersionId`, `attachmentCount`, `schemaHash`, `attachments`, merged `variables`, `usage30d {emailCount, deliveryRate}`.
+`q?` (≤512), `status?` (`all|enabled|disabled|unlaunched|has_draft`, default `enabled`), `cursor?` (≤2048), `limit?` (1..=100, upstream default 20). Returns `{items, nextCursor}` with `emailTemplateId`, `status`, `activeVersionId`, `activeVersionNum`, `draftVersionId`, `attachmentCount`, `schemaHash`, `attachments`, email-only `variables`, `usage30d {emailCount, deliveryRate}`.
 
 ### `get_email_template`
 
-`emailTemplateId` (required); `versionId?` (must belong to this template; else `404`). Version resolution: `versionId` → active → draft. Returns `emailTemplateId`, metadata, masked `routing`, `metrics30d`, merged closed `inputSchema`, `attachments` (slot details with PDF status), `variables`, version info. Works for unlaunched/disabled templates; only delivery requires enabled+active.
+`emailTemplateId` (required); `versionId?` (must belong to this template; else `404`). Version resolution: `versionId` → active → draft. Returns `emailTemplateId`, metadata, masked `routing`, `metrics30d`, email-only closed `inputSchema`, `attachments` (slot details with PDF status and per-slot `inputSchema`, `variables`, `sampleData`), email `variables`, version info. Works for unlaunched/disabled templates; only delivery requires enabled+active.
 
 ### `list_email_template_versions`
 
@@ -213,7 +213,7 @@ Free workspaces receive `403 plan_email_not_supported` on all of these. `templat
 
 ### `get_email_template_version`
 
-`emailTemplateId`, `versionId` (both required). Returns `id`, `emailTemplateId`, `status`, `subject`, `bodyFormat`, `bodyContent`, `variables` (email-owned), `attachments` (full slot DTOs), `inheritedVariables`, `sampleData`, `schemaHash`, `changelog`, timestamps. Read before replacing a draft.
+`emailTemplateId`, `versionId` (both required). Returns `id`, `emailTemplateId`, `status`, `subject`, `bodyFormat`, `bodyContent`, `variables` (email-owned), `inputSchema` (email-only), `variableTypes`, `attachments` (full slot DTOs with per-slot `inputSchema`, `variableTypes`, `sampleData`, `variables`, `bindingMode`), `sampleData` (email-only), `schemaHash`, `changelog`, timestamps. Read before replacing a draft.
 
 ### `get_email_template_logs`
 
@@ -234,11 +234,11 @@ Free workspaces receive `403 plan_email_not_supported` on all of these. `templat
 | `bodyFormat` | `html \| text \| markdown`? | no | Upstream default `html` |
 | `bodyContent` | string? (≤524288) | no | ≤512 KiB |
 | `variables` | object? | no | Email types `string\|number\|boolean\|date\|enum` |
-| `attachments` | slot[]? (≤10) | no | Slot: `{pdfTemplateId, pdfVersionId?, filenameRule, dataPath?}`; PDFs must be enabled + active |
-| `sampleData` | object? | no | ≤512 KiB |
+| `attachments` | slot[]? (≤10) | no | Slot: `{pdfTemplateId, pdfVersionId?, filenameRule}` (duplicate `pdfTemplateId` allowed by slot order); PDFs must be enabled + active |
+| `sampleData` | object? | no | Email-only, ≤512 KiB |
 | `changelog` | string? (≤500) | no | Default `初始草稿` |
 
-Creates unlaunched + initial draft. Returns `emailTemplateId`, `draftVersionId`, `status:"unlaunched"`, `enabled:false`, `varCount`, `attachmentCount`, `schemaHash`, routing fields, `latestChangelog`. Conflicts in merged schema → `400 variable_schema_conflict`.
+Creates unlaunched + initial draft. Returns `emailTemplateId`, `draftVersionId`, `status:"unlaunched"`, `enabled:false`, `varCount`, `attachmentCount`, `schemaHash`, routing fields, `latestChangelog`.
 
 ### `create_email_template_version`
 
@@ -332,7 +332,7 @@ Returns `202` body as `structuredContent`: `{jobId, requestId, status:"queued", 
 
 ## Email delivery (Pro+)
 
-Both require `email` scope + Pro/Business, and return `202` + `jobId` with `pollUrl` (relative `/api/v1/jobs/<jobId>`). `attachments` is sent only when provided; when omitted, the API uses the template version's default slots.
+Both require `email` scope + Pro/Business, and return `202` + `jobId` with `pollUrl` (relative `/api/v1/jobs/<jobId>`). Delivery payloads strictly separate email-owned `data` (used for `subject`, `bodyContent`, and attachment `filenameRule`) from slot-ordered PDF attachment data `attachments: [{pdfTemplateId, data?}]`. Pass `data: {}` on any slot to skip validating, rendering, attaching, and billing that PDF. There is no runtime attachment override.
 
 ### `deliver_email`
 
@@ -343,13 +343,13 @@ Both require `email` scope + Pro/Business, and return `202` + `jobId` with `poll
 | `to` | email string | yes | Single recipient |
 | `cc` | email[]? (≤10) | no | `to + cc <= 11` |
 | `replyTo` | email string? | no | |
-| `data` | object? | no | Default `{}`; must match merged closed `inputSchema` |
-| `attachments` | slot[]? (≤10) | no | Omit → template defaults; `[]` → none; explicit array overrides (same slot shape) |
+| `data` | object? | no | Default `{}`; email-owned variables only (subject, body, attachment `filenameRule`) |
+| `attachments` | array? (≤10) | no | Slot-ordered `[{pdfTemplateId, data?}]` matching the template version slots exactly; pass `data: {}` to skip a slot; omit or `[]` only when the template has 0 slots |
 | `channelId` | string? (1..=128) | no | Mutually exclusive with `routingRuleId` |
 | `routingRuleId` | string? (1..=128) | no | Mutually exclusive with `channelId` |
 | `idempotencyKey` | string? (1..=128) | no | 24 h replay of the original `202` |
 
-Returns `202` body (current API): `{jobId, requestId, status:"queued", pollUrl, estimatedAttachments}`. Poll `get_job` for the delivery receipt. Quota reserved `(N attachments PDF, 1 email)`; charged only on successful send/acceptance; failures release.
+Returns `202` body (current API): `{jobId, requestId, status:"queued", pollUrl, estimatedAttachments}` (`estimatedAttachments` counts active non-skipped slots). Poll `get_job` for the delivery receipt. Quota reserved `(active non-skipped PDFs, 1 email)`; charged only on successful send/acceptance; failures release.
 
 ### `deliver_email_batch`
 
@@ -357,8 +357,7 @@ Returns `202` body (current API): `{jobId, requestId, status:"queued", pollUrl, 
 | --- | --- | --- | --- |
 | `emailTemplateId` | string (1..=128) | yes | Enabled + active version |
 | `versionId` | string? (1..=128) | no | As above |
-| `recipients` | array (min 1) | yes | `1..=max_batch_size` (Pro 100 / Business 200); each `{to, cc? (≤10), replyTo?, data?}` |
-| `attachments` | slot[]? (≤10) | no | Omit → template defaults |
+| `recipients` | array (min 1) | yes | `1..=max_batch_size` (Pro 100 / Business 200); each `{to, cc? (≤10), replyTo?, data?, attachments?: [{pdfTemplateId, data?}]}` (no top-level `attachments` field) |
 | `channelId` | string? (1..=128) | no | Mutually exclusive with `routingRuleId` |
 | `routingRuleId` | string? (1..=128) | no | Mutually exclusive with `channelId` |
 | `idempotencyKey` | string? (1..=128) | no | 24 h replay |

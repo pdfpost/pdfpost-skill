@@ -79,7 +79,7 @@ Tools appear as `mcp__pdfpost__<tool>` in most harnesses. Prefer MCP for agent w
 2. `create_email_template` with `name`, `subject`, `bodyFormat`, `bodyContent`, `variables`, optional `attachments`, and optional routing binding (`mailBindingType` + `mailChannelId` or `mailRoutingRuleId`). Attached PDF templates must already be enabled with an active/published version.
 3. Iterate with `update_email_template_draft` (full replacement — send the complete state).
 4. A human publishes/enables it in the console; publishing requires a routing binding.
-5. `deliver_email` (one `to`, `cc` ≤ 10) or `deliver_email_batch` → `202` + `jobId` (responses carry `pollUrl`) → `get_job`.
+5. `deliver_email` (one `to`, `cc` ≤ 10, email-only `data`, slot-ordered `attachments: [{pdfTemplateId, data?}]` with `{}` to skip a slot) or `deliver_email_batch` (per-recipient `data` and `attachments` inside `recipients[]`, no top-level `attachments`) → `202` + `jobId` (responses carry `pollUrl`) → `get_job`.
 
 ## Hard rules
 
@@ -119,7 +119,7 @@ Cross-cutting limits (full tables in [limits-and-plans.md](../pdfpost-api/refere
 - **One draft per template.** Creating another draft returns `409 draft_already_exists`; update the existing draft or ask a human to publish/delete it in the console.
 - **`update_*_draft` is a full replacement with asymmetric omit semantics** — see Hard rules. Don't send partial patches.
 - **`output: "stream"` vs `"artifact"`.** Some harnesses do not surface MCP embedded resources; use `output: "artifact"` there (or read the embedded resource when supported). The mode is part of the idempotency request hash, so switching modes with the same key returns `409 idempotency_key_payload_mismatch`.
-- **Omitted email `attachments` ≠ `[]`.** Omit to keep template-default attachments; pass `[]` to send none.
+- **Separated email & PDF attachment payloads.** On `/api/v1/deliver`, top-level `data` holds **email-owned variables only** (used for `subject`, `bodyContent`, and attachment `filenameRule`), and `attachments` is a slot-ordered array `[{pdfTemplateId, data?}]` matching the template version's slots exactly (no runtime slot override; pass `data: {}` to skip validating, rendering, attaching, and billing that slot). On `/api/v1/deliver/batch`, there is no top-level `attachments` field — each `recipients[]` entry carries its own `data` and `attachments`.
 - **`validate_render` scope** is `render` **or** `templates:read`; the template preview endpoint needs `templates:read`. Rendering requires `render`; delivery requires `email`.
 - **`preview` is SVG only** (`format: "svg"` or omitted); requesting `pdf` preview returns `400 invalid_template_params`.
 - **202 response shapes differ by endpoint**: `render_pdf_batch` returns `statusUrl` (plus `total`, `templateId`, `versionId`, `inputFormat`, `outputFormat`); `deliver_email` returns `pollUrl` + `estimatedAttachments` (no `total`/`statusUrl`); `deliver_email_batch` returns `pollUrl` + `total`. Always take `jobId` and call `get_job`.
@@ -135,6 +135,6 @@ Tool failures return `isError: true` with structured JSON: `error`, `message`, `
 
 - [pdfpost-api](../pdfpost-api/SKILL.md) — MCP connection, all 28 endpoints/tools, auth & scopes, errors & retries, limits & plans, request examples.
 - [pdfpost-pdf-templates](../pdfpost-pdf-templates/SKILL.md) — scene JSON v2, controlled Shopify Liquid bindings, computed expressions, assets/images, validation & limits, example templates.
-- [pdfpost-email-templates](../pdfpost-email-templates/SKILL.md) — email template JSON, merged schema, attachments, routing/delivery, limits, example payloads.
+- [pdfpost-email-templates](../pdfpost-email-templates/SKILL.md) — email template JSON, separated email and per-slot PDF schemas, attachments, routing/delivery, limits, example payloads.
 - [glossary](references/glossary.md) — precise terminology and lifecycle states.
 - Console: `https://dash.pdfpost.app` (create API keys under Settings → API Keys). Public docs: `https://pdfpost.app/SKILL.md`, `https://pdfpost.app/llms-full.txt`.

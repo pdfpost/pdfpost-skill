@@ -5,20 +5,28 @@
   "replyTo": "billing@northwood-logistics.example",
   "data": {
     "customerName": "Harbor Freight GmbH",
-    "invoiceNo": "INV-2026-0812",
-    "invoice": {
-      "consignee": {
-        "name": "Harbor Freight GmbH"
-      },
-      "amount": 12480.5,
-      "currency": "EUR"
+    "invoiceNo": "INV-2026-0812"
+  },
+  "attachments": [
+    {
+      "pdfTemplateId": "K7mN2pQ9xR4",
+      "data": {
+        "consignee": {
+          "name": "Harbor Freight GmbH"
+        },
+        "amount": 12480.5,
+        "currency": "EUR"
+      }
     },
-    "packing": {
-      "cartons": 24,
-      "grossWeightKg": 486.2,
-      "shipper": {
-        "name": "Northwood Logistics Co., Ltd."
+    {
+      "pdfTemplateId": "P4kT8mR2wQ6",
+      "data": {
+        "cartons": 24,
+        "grossWeightKg": 486.2,
+        "shipper": {
+          "name": "Northwood Logistics Co., Ltd."
+        }
       }
     }
-  }
+  ]
 }

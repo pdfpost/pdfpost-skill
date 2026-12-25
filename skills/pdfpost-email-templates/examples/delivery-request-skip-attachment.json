@@ -1,0 +1,25 @@
+{
+  "emailTemplateId": "E6fG1hI4jK9",
+  "to": "ap@harbor-freight.example",
+  "data": {
+    "customerName": "Harbor Freight GmbH",
+    "invoiceNo": "INV-2026-0812"
+  },
+  "attachments": [
+    {
+      "pdfTemplateId": "K7mN2pQ9xR4",
+      "data": {
+        "consignee": {
+          "name": "Harbor Freight GmbH"
+        },
+        "amount": 12480.5,
+        "currency": "EUR"
+      }
+    },
+    {
+      "pdfTemplateId": "P4kT8mR2wQ6",
+      "data": {}
+    }
+  ],
+  "channelId": "M4nP7qR2sT5"
+}

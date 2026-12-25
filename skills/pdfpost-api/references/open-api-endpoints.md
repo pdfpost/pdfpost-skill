@@ -46,7 +46,7 @@
 | 18 | GET | `/jobs/{job_id}` | `render` for `batch_render`; `email` for `single_deliver`/`batch_deliver` | delivery needs Pro+ to create | Async job status, progress, errors, billing, download URL |
 | 19 | GET | `/email-templates` | `templates:read` | Pro+ | Discover email templates (default `status=enabled`) |
 | 20 | POST | `/email-templates` | `templates:write` | Pro+ | Create an unlaunched email template + initial draft (`201`) |
-| 21 | GET | `/email-templates/{id}` | `templates:read` | Pro+ | Email template detail: routing summary, merged `inputSchema`, attachments, metrics |
+| 21 | GET | `/email-templates/{id}` | `templates:read` | Pro+ | Email template detail: routing summary, email `inputSchema`, per-slot PDF attachment schemas, metrics |
 | 22 | GET | `/email-templates/{id}/logs` | `logs:read` | Pro+ | Recent email template audit logs (≤100, recipients masked) |
 | 23 | GET | `/email-templates/{id}/versions` | `templates:read` | Pro+ | Email version list (≤25, draft first) |
 | 24 | POST | `/email-templates/{id}/versions` | `templates:write` | Pro+ | Create email draft version: direct content or clone (`201`) |
@@ -649,7 +649,7 @@ All email endpoints return `403 plan_email_not_supported` on Free (with `upgrade
 
 Query: `q` (ILIKE name/description), `status` (`all|enabled|disabled|unlaunched|has_draft`, default `enabled`), `cursor` (opaque keyset over `emailTemplateId`), `limit` (default `20`, clamped `1..=100`). Invalid status/cursor → `400 invalid_template_params`.
 
-Response `200`: `{ items, nextCursor }`. Item fields: `emailTemplateId`, `name`, `description`, `status`, `enabled`, `activeVersionId`, `activeVersionNum`, `draftVersionId`, `attachmentCount`, `schemaHash`, `attachments[]`, `variables[]` (merged), `usage30d {emailCount, deliveryRate}`, `updatedAt`. No active version → variables/attachments fall back to the draft.
+Response `200`: `{ items, nextCursor }`. Item fields: `emailTemplateId`, `name`, `description`, `status`, `enabled`, `activeVersionId`, `activeVersionNum`, `draftVersionId`, `attachmentCount`, `schemaHash`, `attachments[]`, `variables[]` (email-only), `usage30d {emailCount, deliveryRate}`, `updatedAt`. No active version → variables/attachments fall back to the draft.
 
 - `usage30d.emailCount` = last-30-day `req_total`; `deliveryRate` prefers `delivered / (delivered + bounced)`, else `succeeded / total`.
 
@@ -668,19 +668,19 @@ Body:
 | `bodyFormat` | string? | no | `html` (default) `\| text \| markdown` |
 | `bodyContent` | string? | no | ≤ 512 KiB bytes; default `""`; interpolation validated |
 | `variables` | object? | no | Email-owned variable schema map; default `{}`; types `string\|number\|boolean\|date\|enum` |
-| `attachments` | array? | no | ≤ 10 slots; default `[]`; each `{pdfTemplateId, pdfVersionId?, filenameRule, dataPath?}`; PDFs must be enabled + active version |
-| `sampleData` | object? | no | JSON object ≤ 512 KiB; default `{}` |
+| `attachments` | array? | no | ≤ 10 slots; default `[]`; each `{pdfTemplateId, pdfVersionId?, filenameRule}` (duplicate `pdfTemplateId` allowed by slot order); PDFs must be enabled + active version |
+| `sampleData` | object? | no | Email-only JSON object ≤ 512 KiB; default `{}` |
 | `changelog` | string? | no | ≤ 500 chars; default `初始草稿` |
 
-Creates `status:"unlaunched"`, `enabled:false`, one initial `draft`. Validates plan, routing binding, attachments (published PDF templates, version pins), merged schema (`variable_schema_conflict`), and template interpolation.
+Creates `status:"unlaunched"`, `enabled:false`, one initial `draft`. Validates plan, routing binding, attachments (published PDF templates, version pins), email schema, and template interpolation.
 
 Response `201`: `{ emailTemplateId, name, description, status: "unlaunched", enabled: false, activeVersionId: null, activeVersionNumber: null, draftVersionId, varCount, attachmentCount, schemaHash, mailBindingType, mailChannelId, mailRoutingRuleId, latestChangelog, createdAt, updatedAt }`. `created_by`/`updated_by` = `api_key:<keyId>`.
 
 ### 19. `GET /api/v1/email-templates/{id}` — `templates:read`
 
-Query: `versionId?` (must belong to this template; else `404`). Target version resolution: `versionId` → active → draft. Returns `emailTemplateId`, metadata, masked `routing` (`null` / `channel` / `rule` summary), `metrics30d {emailCount, emailDeltaPct, deliveryRate, failedCount, pdfCount}`, merged `inputSchema`, `attachments`, `variables`, `versionId`, `versionNumber`, `schemaHash`, `templateStatus`, `status` (target version's status or template status), `enabled`, `activeVersionId`, `draftVersionId`, `attachmentCount`, `latestChangelog`, `createdBy`/`updatedBy`, timestamps. Works for unlaunched/disabled templates (no `template_disabled`).
+Query: `versionId?` (must belong to this template; else `404`). Target version resolution: `versionId` → active → draft. Returns `emailTemplateId`, metadata, masked `routing` (`null` / `channel` / `rule` summary), `metrics30d {emailCount, emailDeltaPct, deliveryRate, failedCount, pdfCount}`, email-only `inputSchema`, `attachments` (with per-slot PDF schemas), email `variables`, `versionId`, `versionNumber`, `schemaHash`, `templateStatus`, `status` (target version's status or template status), `enabled`, `activeVersionId`, `draftVersionId`, `attachmentCount`, `latestChangelog`, `createdBy`/`updatedBy`, timestamps. Works for unlaunched/disabled templates (no `template_disabled`).
 
-`attachments[]` entries: `{slotIndex, pdfTemplateId, pdfTemplateName, pdfTemplateEnabled, pdfActiveVersionNumber, pdfVersionId, filenameRule, dataPath}`. `inputSchema` is closed (`additionalProperties: false`), merging email-owned variables with each attachment's PDF variables (`dataPath` creates a nested namespace).
+`attachments[]` entries: `{slotIndex, pdfTemplateId, pdfTemplateName, pdfVersionId, pdfVersionNum, bindingMode, pinnedPdfVersionId, pdfActiveVersionNumber, filenameRule, variables, inputSchema, sampleData}`. Top-level `inputSchema` is closed (`additionalProperties: false`) for email-owned variables only; each attachment slot exposes its own PDF `inputSchema`, `variables`, and `sampleData`.
 
 ### 20. `GET /api/v1/email-templates/{id}/logs` — `logs:read`
 
@@ -696,13 +696,13 @@ Body may be `{}`. **Direct mode** if any of `subject`, `bodyFormat`, `bodyConten
 
 - Clone mode copies body, variables, attachments, sampleData; source must not be a draft (`409 draft_already_exists`); response includes `droppedAttachments` for attachments dropped because their PDF is no longer eligible, and has no `warnings`.
 - Existing draft or source is a draft → `409 draft_already_exists`. Missing source → `404 not_found`. No content fields and no source/active version → `400 invalid_template_params`.
-- Direct mode validates interpolation, variables, attachments, merged schema. Mismatched attachment variables → `400 variable_schema_conflict` (`path`, `sources[]`).
+- Direct mode validates interpolation, email variables, attachments, and PDF availability/pins.
 
 Response `201` (direct): `{ emailTemplateId, versionId, draftVersionId, status: "draft", sourceVersionId, sourceVersionNumber, schemaHash, varCount, attachmentCount, changelog, createdAt }`; clone mode adds `droppedAttachments`.
 
 ### 23. `GET /api/v1/email-templates/{id}/versions/{version_id}` — `templates:read`
 
-Response `200`: `{ id, emailTemplateId, versionNumber, status, sourceVersionId, sourceVersionNumber, subject, bodyFormat, bodyContent, variables, attachments, inheritedVariables, sampleData, schemaHash, changelog, updatedAt, publishedAt }`. `variables` is the email-owned variable map; `inheritedVariables[]` summarizes variables contributed by attachments (`{key, type, required, pdfTemplateId}`); `attachments[]` are the full slot DTOs (`slotIndex`, names/enabled/active version info, `pdfVersionId`, `filenameRule`, `dataPath`). Missing template/version or cross-workspace → `404 not_found`.
+Response `200`: `{ id, emailTemplateId, versionNumber, status, sourceVersionId, sourceVersionNumber, subject, bodyFormat, bodyContent, variables, inputSchema, variableTypes, attachments, sampleData, schemaHash, changelog, updatedAt, publishedAt }`. `variables`, `inputSchema`, `variableTypes`, and `sampleData` are email-owned only; `attachments[]` are the full slot DTOs (`slotIndex`, `pdfTemplateId`, `pdfTemplateName`, `pdfTemplateEnabled`, `pdfVersionId`, `bindingMode`, `resolvedPdfVersionId`, `resolvedPdfVersionNumber`, `pdfActiveVersionId`, `pdfActiveVersionNumber`, `filenameRule`, `inputSchema`, `variableTypes`, `sampleData`, `variables`). Missing template/version or cross-workspace → `404 not_found`.
 
 ### 24. `PUT /api/v1/email-templates/{id}/versions/{version_id}` — `templates:write`
 
@@ -718,7 +718,7 @@ Full replacement of a **draft** email version (same structure as console `W08-E`
 | `sampleData` | object? | no | Omitted → `{}` (**clears**); pass existing sampleData to preserve |
 | `changelog` | string? | no | Omitted → `""` (**clears**); pass existing changelog to preserve |
 
-Only `draft` versions are writable → otherwise `409 template_version_not_draft`; missing → `404 not_found`; invalid/conflicting schema → `400 variable_schema_conflict` or `400 invalid_template_params`. Response `200`: `{ emailTemplateId, versionId, schemaHash, varCount, attachmentCount, changelog, updatedAt }`.
+Only `draft` versions are writable → otherwise `409 template_version_not_draft`; missing → `404 not_found`; invalid params/schema → `400 invalid_template_params` or `400 attachment_pdf_not_published`. Response `200`: `{ emailTemplateId, versionId, schemaHash, varCount, attachmentCount, changelog, updatedAt }`.
 
 ---
 
@@ -737,12 +737,12 @@ Body (strict single-recipient shape):
 | `to` | string | yes | One valid email address |
 | `cc` | string[]? | no | ≤ 10 unique valid addresses (`to + cc <= 11`); over → `400 recipient_limit_exceeded` (`maxCc: 10`, `billed: false`) |
 | `replyTo` | string? | no | One valid email address |
-| `data` | object? | no | Merged render data (email + attachment schemas); default `{}`; must match the merged closed `inputSchema` (`422 schema_validation_failed`, `fields[]`) |
-| `attachments` | array? | no | Omit → template-version default slots; `[]` → no attachments; explicit `0..=10` slots override the defaults (same slot shape: `pdfTemplateId`, `pdfVersionId?`, `filenameRule`, `dataPath?`). Each PDF template must be enabled with active/published version (`400 attachment_pdf_not_published`) |
+| `data` | object? | no | Email-owned render data only (used for `subject`, `bodyContent`, and attachment `filenameRule`); default `{}`; must match the email closed `inputSchema` (`422 schema_validation_failed`, `fields[]`) |
+| `attachments` | array? | no | Slot-ordered `[{pdfTemplateId, data?}]` matching the template version's defined slots exactly (count + `pdfTemplateId` order; no runtime slot override). Pass `data: {}` (or omit `data`) on any slot to skip validation, rendering, attachment, and PDF quota for that slot. Omit or pass `[]` only when the template defines 0 attachment slots. Every non-skipped PDF template must be enabled with an active/published version (`400 attachment_pdf_not_published`) |
 | `channelId` | string? | no | Explicit mail channel; **mutually exclusive** with `routingRuleId` (`400 invalid_deliver_routing`); omit both to use the template binding |
 | `routingRuleId` | string? | no | Explicit routing rule; mutually exclusive with `channelId` |
 
-Preflight is synchronous and zero-charge on failure: route preflight (configured/enabled/DNS-verified channel; current delivery workers send only via BYO channels, so `managed_domain` channels are excluded and a route whose only channel is managed-domain fails with `mail_channel_disabled`), attachment resolution + merged schema, `data` validation, quota reservation. Attachment render/size failures or synchronous SMTP failures are recorded on the job and release the reservation; a `250 OK` acceptance commits the charge. A later hard bounce does not refund.
+Preflight is synchronous and zero-charge on failure: route preflight (configured/enabled/DNS-verified channel; current delivery workers send only via BYO channels, so `managed_domain` channels are excluded and a route whose only channel is managed-domain fails with `mail_channel_disabled`), email `data` + per-slot `attachments` validation, quota reservation (1 email + active non-skipped PDFs). Attachment render/size failures or synchronous SMTP failures are recorded on the job and release the reservation; a `250 OK` acceptance commits the charge. A later hard bounce does not refund.
 
 Response `202` (actual current shape):
 
@@ -756,7 +756,7 @@ Response `202` (actual current shape):
 }
 ```
 
-- `pollUrl` is a relative path to `GET /api/v1/jobs/{jobId}`; `estimatedAttachments` is the number of resolved attachment slots (0..=10).
+- `pollUrl` is a relative path to `GET /api/v1/jobs/{jobId}`; `estimatedAttachments` is the number of active (non-skipped) attachment slots (0..=10).
 - The 202 body is intentionally minimal (`jobId`, `requestId`, `status`, `pollUrl`, `estimatedAttachments`) and does **not** include `total` or `statusUrl`.
 - Idempotent replay returns the original `202` body (same `jobId`, no re-enqueue, no new charge). `X-Idempotent-Replay` is emitted on render replays, not on deliver replays.
 
@@ -773,19 +773,25 @@ curl -sS -X POST "$API_BASE/deliver" \
     "cc": ["ops@northwood-logistics.com"],
     "replyTo": "customs-desk@northwood-logistics.com",
     "data": {
-      "invoiceNo": "CI-2026-0812",
-      "consignee": { "name": "Harbor Freight GmbH" },
-      "items": [{ "desc": "Industrial Sensor", "qty": 10, "unitPrice": 45.5 }]
+      "customerName": "Harbor Freight GmbH",
+      "invoiceNo": "CI-2026-0812"
     },
     "attachments": [
-      { "pdfTemplateId": "K7mN2pQ9xR4", "filenameRule": "CI-{{invoiceNo}}.pdf" }
+      {
+        "pdfTemplateId": "K7mN2pQ9xR4",
+        "data": {
+          "invoiceNo": "CI-2026-0812",
+          "consignee": { "name": "Harbor Freight GmbH" },
+          "items": [{ "desc": "Industrial Sensor", "qty": 10, "unitPrice": 45.5 }]
+        }
+      }
     ]
   }'
 ```
 
 ### 26. `POST /api/v1/deliver/batch` — batch async delivery
 
-Body:
+Body (**no top-level `attachments` field**):
 
 | Field | Type | Required | Constraints |
 | --- | --- | --- | --- |
@@ -795,11 +801,11 @@ Body:
 | `recipients[].to` | string | yes | One valid email |
 | `recipients[].cc` | string[]? | no | ≤ 10 unique |
 | `recipients[].replyTo` | string? | no | Valid email |
-| `recipients[].data` | object? | no | Per-recipient data; default `{}` |
-| `attachments` | array? | no | Same semantics as single delivery: omit → template defaults; `[]` → none; explicit 0..=10 overrides |
+| `recipients[].data` | object? | no | Per-recipient email-only data (subject, body, attachment `filenameRule`); default `{}` |
+| `recipients[].attachments` | array? | no | Per-recipient slot-ordered `[{pdfTemplateId, data?}]` matching template version slots; pass `data: {}` on a slot to skip rendering and billing that PDF for this recipient |
 | `channelId` / `routingRuleId` | string? | no | Mutually exclusive; omit both for template binding |
 
-All-or-nothing preflight: any invalid recipient, attachment, route, or merged-schema failure rejects the entire batch (`422 schema_validation_failed`, `400 attachment_pdf_not_published`, etc.) with **0 quota**. On acceptance, quota is reserved `(M × N attachments, M emails)` and settled per successful recipient. Batch payloads are stored in R2; if R2 is unconfigured → `503 service_unavailable`.
+All-or-nothing preflight: any invalid recipient, attachment, route, or schema failure rejects the entire batch (`422 schema_validation_failed`, `400 attachment_pdf_not_published`, etc.) with **0 quota**. On acceptance, quota is reserved (`sum` of active non-skipped PDF slots across recipients, `M` emails) and settled per successful recipient. Batch payloads are stored in R2; if R2 is unconfigured → `503 service_unavailable`.
 
 Response `202` (actual current shape):
 
@@ -846,7 +852,7 @@ Do not invent or call these on `/api/v1/*`. Ask a human to perform them in the c
 
 ## Current response-shape notes
 
-1. **Email attachment slot fields**: `pdfTemplateId`, `pdfVersionId`, `filenameRule`, `dataPath`.
+1. **Email attachment slot fields**: template slots are `{pdfTemplateId, pdfVersionId?, filenameRule}` (duplicate `pdfTemplateId` allowed by slot order). Delivery payloads use slot-ordered `{pdfTemplateId, data?}` (`data: {}` skips that slot). Batch deliveries put `attachments` inside each `recipients[]` item.
 2. **Deliver 202 body**: `jobId`, `requestId`, `status`, `pollUrl`, `estimatedAttachments` (single) / `total` (batch).
 3. **`validate` response** includes `tempAssets` in addition to `valid`, `requestId`, `templateId`, `versionId`, `recordCount`, `remoteImages`, `unknownFields`, `billed`.
 4. **`maxPdfTemplates`**: `10` on Free, `null` on Pro/Business.
