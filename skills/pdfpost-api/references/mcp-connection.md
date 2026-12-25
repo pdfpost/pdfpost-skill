@@ -16,7 +16,7 @@ PDFPost MCP is a **hosted remote Streamable HTTP service**. There is no stdio mo
 | SSE / sessions | **None.** `GET` and `DELETE` return `405`; no `Last-Event-ID` stream; no server-side session to terminate |
 | Stdio / local package | **None.** No `command`/`args` client config; only remote HTTP entries |
 | Server identity | `serverInfo: {name: "pdfpost-mcp", title: "PDFPost", version: "0.1.0", websiteUrl: "https://pdfpost.app"}`; `instructions` (draft-only boundary, workflows, limits) is returned by `initialize` |
-| Tools | 28 tools, bare names on the wire (`get_workspace`, `render_pdf`, ...); usually displayed as `mcp__pdfpost__<tool>` |
+| Tools | 31 tools, bare names on the wire (`get_workspace`, `render_pdf`, ...); usually displayed as `mcp__pdfpost__<tool>` |
 | Health / descriptor | `GET /healthz` → `{status:"ok", service:"pdfpost-mcp", version:"0.1.0", transport:"streamable-http", endpoint:"/api/mcp"}`; `GET /` → service descriptor JSON |
 | Upstream API | Server-side `PDFPOST_API_BASE_URL` (default `https://api.pdfpost.app/api/v1`); a bare origin is normalized to `/api/v1` |
 | Runtime limits | Upstream timeout `PDFPOST_MCP_UPSTREAM_TIMEOUT_MS` default **60000 ms** (5000–600000); MCP request body `PDFPOST_MCP_MAX_BODY_BYTES` default **37748736** (36 MiB; 1024–64 MiB); route `maxDuration = 600`. **Effective tool-argument limit:** the upstream Open API currently enforces a default ~2 MiB JSON body limit, so arguments whose JSON body exceeds ~2 MiB fail with `413` / tool error `http_413` even though the MCP transport allows 36 MiB. |
@@ -257,7 +257,7 @@ curl -sS -X POST "https://mcp.pdfpost.app/api/mcp" \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
 ```
 
-Returns `result.tools` (28 entries) with `name`, `title`, `description`, `inputSchema`, and `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). No `outputSchema` is declared (outputs are returned as `structuredContent`).
+Returns `result.tools` (31 entries) with `name`, `title`, `description`, `inputSchema`, and `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). No `outputSchema` is declared (outputs are returned as `structuredContent`).
 
 ### Call a tool
 

@@ -57,7 +57,7 @@ Cursor / Windsurf: `{"mcpServers":{"pdfpost":{"url":"https://mcp.pdfpost.app/api
 VS Code: top-level `servers` with `"type": "http"` plus `inputs` for the key. Cline: `"type": "streamableHttp"`.
 All verified snippets, DSH credential-resolution notes, and troubleshooting: [mcp-connection.md](../pdfpost-api/references/mcp-connection.md).
 
-Tools appear as `mcp__pdfpost__<tool>` in most harnesses. Prefer MCP for agent work; use the Open API (`https://api.pdfpost.app/api/v1`) when you need raw HTTP or must keep the key off the hosted MCP layer. Both expose the same 28 capabilities with the same scopes and limits.
+Tools appear as `mcp__pdfpost__<tool>` in most harnesses. Prefer MCP for agent work; use the Open API (`https://api.pdfpost.app/api/v1`) when you need raw HTTP or must keep the key off the hosted MCP layer. Both expose the same 31 capabilities with the same scopes and limits.
 
 ## Standard workflows
 
@@ -133,7 +133,7 @@ Tool failures return `isError: true` with structured JSON: `error`, `message`, `
 
 ## Where to go next
 
-- [pdfpost-api](../pdfpost-api/SKILL.md) — MCP connection, all 28 endpoints/tools, auth & scopes, errors & retries, limits & plans, request examples.
+- [pdfpost-api](../pdfpost-api/SKILL.md) — MCP connection, all 31 endpoints/tools, auth & scopes, errors & retries, limits & plans, request examples.
 - [pdfpost-pdf-templates](../pdfpost-pdf-templates/SKILL.md) — scene JSON v2, controlled Shopify Liquid bindings, computed expressions, assets/images, validation & limits, example templates.
 - [pdfpost-email-templates](../pdfpost-email-templates/SKILL.md) — email template JSON, separated email and per-slot PDF schemas, attachments, routing/delivery, limits, example payloads.
 - [glossary](references/glossary.md) — precise terminology and lifecycle states.

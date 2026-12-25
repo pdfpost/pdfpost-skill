@@ -73,7 +73,7 @@ Use `./16-mcp-raw-call.sh <file>` to send one. The endpoint is stateless (no `Mc
 | File | Tool | Notes |
 | --- | --- | --- |
 | [mcp-initialize.json](mcp-initialize.json) | — (`initialize`) | Returns `serverInfo` (`pdfpost-mcp` / `PDFPost` / `0.1.0`) and `instructions`. |
-| [mcp-tools-list.json](mcp-tools-list.json) | — (`tools/list`) | Returns 28 tools with strict `inputSchema` + annotations. |
+| [mcp-tools-list.json](mcp-tools-list.json) | — (`tools/list`) | Returns 31 tools with strict `inputSchema` + annotations. |
 | [mcp-tools-call-validate.json](mcp-tools-call-validate.json) | `validate_render` | Free dry run; `render` or `templates:read`. |
 | [mcp-tools-call-create-batch-token.json](mcp-tools-call-create-batch-token.json) | `create_render_batch_token` | Returns `batchToken` + `slots[]`. |
 | [mcp-tools-call-render-stream.json](mcp-tools-call-render-stream.json) | `render_pdf` | `output:"stream"` → embedded `application/pdf` resource inside `result.content`. |

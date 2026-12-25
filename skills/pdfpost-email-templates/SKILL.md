@@ -28,7 +28,7 @@ Hard boundaries (do not promise otherwise):
 - **Draft-only writes.** `/api/v1/*` has no publish, enable, disable, delete, duplicate, metadata `PATCH`, `create-draft`, `diff`, or `test-deliver` routes; requests to those paths return `404`/`405`. A human publishes and enables in the console.
 - **Delivery needs an enabled template with an active/published version.** A draft, an unlaunched template, or a disabled template never delivers (`400 email_template_disabled`; an explicit draft `versionId` returns `400 invalid_template_params`).
 - **Email requires Pro or Business** (`allow_email_delivery = true`). Free workspaces get `403 plan_email_not_supported` on every email endpoint and cannot create an `email`-scoped key.
-- **Scopes**: `templates:read` (read templates/versions/schemas), `templates:write` (create template/draft, update draft), `email` (deliver, batch, delivery job), `logs:read` (template logs). Every key also carries `workspace:read`. Missing scope → `403 insufficient_scope` with `requiredScope`.
+- **Scopes**: `templates:read` (read templates/versions/schemas), `templates:write` (create template/draft, update draft), `email` (deliver, batch, delivery job), `logs:read` (template logs). For inspecting PDF attachments referenced by an email template, `GET /api/v1/email-templates/{id}/attachments*` accepts `email`, `templates:read`, or `templates:write` (keys with only `email` cannot inspect email `draft` versions; PDF drafts are never exposed). Every key also carries `workspace:read`. Missing scope → `403 insufficient_scope` with `requiredScope`.
 - **Current delivery limitation**: `/api/v1/deliver*` workers send only through **BYO channels** (`byo_resend`, `byo_smtp`, `byo_ses`). `managed_domain` channels are filtered out by the delivery worker: a request routed only to a `managed_domain` channel is accepted (`202`) by submission preflight, then its job item fails with `mail_channel_disabled` and nothing is sent. Configure a BYO channel for API/MCP delivery. See [delivery-and-routing.md](references/delivery-and-routing.md) (§7.5).
 
 ## What an email template is
@@ -173,7 +173,7 @@ Before handing off to the console:
 | [delivery-request.json](examples/delivery-request.json) / [delivery-request-skip-attachment.json](examples/delivery-request-skip-attachment.json) | Single delivery rendering both slots, and skipping one slot with `data: {}` |
 | [delivery-batch-request.json](examples/delivery-batch-request.json) | Batch delivery payload with per-recipient `data` and `attachments` (including skipping a slot for one recipient) |
 | [examples/README.md](examples/README.md) | What each example assumes (fake IDs and assumed PDF template variables) |
-| [../pdfpost-api/SKILL.md](../pdfpost-api/SKILL.md) | MCP connection, authentication, scopes, all 28 endpoints/tools, retries |
+| [../pdfpost-api/SKILL.md](../pdfpost-api/SKILL.md) | MCP connection, authentication, scopes, all 31 endpoints/tools, retries |
 | [../pdfpost-pdf-templates/SKILL.md](../pdfpost-pdf-templates/SKILL.md) | Authoring or changing the PDF template that an attachment slot renders |
 | [../pdfpost/SKILL.md](../pdfpost/SKILL.md) | Entry point, system model, cross-cutting hard rules |
 | [../pdfpost-api/references/limits-and-plans.md](../pdfpost-api/references/limits-and-plans.md) | Consolidated plan/quota/limit table across PDFPost |

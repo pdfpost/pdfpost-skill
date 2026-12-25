@@ -81,7 +81,7 @@ Each item contains:
 | `emailTemplateId`, `name`, `description`, `status`, `enabled` | `status` is the derived template state |
 | `activeVersionId`, `activeVersionNum`, `draftVersionId` | `activeVersionNum` (not `activeVersionNumber`) in this endpoint |
 | `attachmentCount`, `schemaHash` | `schemaHash` is nullable if no version exists |
-| `attachments` | Per-slot summary: `slotIndex`, `pdfTemplateId`, `pdfTemplateName`, `pdfVersionId` (**resolved**), `pdfVersionNum`, `bindingMode` (`"latest"` \| `"pinned"`), `pinnedPdfVersionId`, `pdfActiveVersionNumber`, `filenameRule`, `variables` |
+| `attachments` | Per-slot summary: `slotIndex`, `pdfTemplateId`, `pdfTemplateName`, `pdfTemplateEnabled`, `pdfVersionId` (**resolved**), `pdfVersionNum`, `bindingMode` (`"latest"` \| `"pinned"`), `pinnedPdfVersionId`, `pdfActiveVersionId`, `pdfActiveVersionNumber`, `filenameRule`, `variables` |
 | `variables` | Email-owned variable summaries: `{key, type, required, description?}` |
 | `usage30d` | `{emailCount, deliveryRate}` |
 | `updatedAt` | — |
@@ -105,13 +105,23 @@ Response fields:
 | `routing` | `null`, or a channel/rule summary (see [delivery-and-routing.md](delivery-and-routing.md#74-routing-summary)) |
 | `metrics30d` | `{emailCount, emailDeltaPct, deliveryRate, failedCount, pdfCount}`; `deliveryRate` is a percentage preferring `email_delivered / (email_delivered + email_bounced)` and falling back to `req_succeeded / req_total` |
 | `versionId`, `versionNumber`, `schemaHash` | Selected version; null if none |
-| `attachments` | Per-slot summary array including `bindingMode`, `pinnedPdfVersionId`, `pdfVersionId` (resolved), `pdfVersionNum`, `pdfActiveVersionNumber`, `filenameRule`, `variables`, `inputSchema`, and `sampleData` |
+| `attachments` | Per-slot summary array including `pdfTemplateEnabled`, `bindingMode`, `pinnedPdfVersionId`, `pdfVersionId` (resolved), `pdfVersionNum`, `pdfActiveVersionId`, `pdfActiveVersionNumber`, `filenameRule`, `variables`, `inputSchema`, and `sampleData` |
 | `variables` | **Array** of email-owned variable summaries (`{key, type, required, description?}`), not the raw map |
 | `inputSchema` | Closed JSON Schema for email-owned `data` only (`additionalProperties: false`) |
 
 ### 3.3 Version list — `GET /api/v1/email-templates/{id}/versions`
 
 Returns `{emailTemplateId, hasDraft, limit: 25, items}`; hard cap 25 (no cursor). Order: draft first, then `versionNumber DESC` (nulls last), then `createdAt DESC`. Item fields: `id`, `versionNumber`, `status`, `sourceVersionId`, `sourceVersionNumber`, `schemaHash`, `varCount`, `attachmentCount`, `changelog`, `updatedBy`, `publishedBy`, `publishedAt`, `createdAt`, `updatedAt`.
+
+### 3.3b Relationship-scoped attachment inspection — `GET /api/v1/email-templates/{id}/attachments*`
+
+For least-privilege keys (`email`, `templates:read`, or `templates:write`; Pro+), three read-only endpoints expose only the PDF templates attached to the resolved email template version (`?versionId=...`, defaulting to active → draft):
+
+- `GET /api/v1/email-templates/{id}/attachments` (MCP `list_email_template_attachments`) — slot-ordered `items[]` with `bindingMode`, `pinnedPdfVersionId`, `resolvedPdfVersionId`, `pdfActiveVersionId`, `hasNewerActiveVersion`, `deliverable`, and per-slot `inputSchema`/`variables`/`sampleData`.
+- `GET /api/v1/email-templates/{id}/attachments/{pdf_template_id}` (MCP `get_email_template_attachment`) — metadata, `slots[]`, resolved schema, and up to 25 published/active `versions[]` with `isCurrentActive`, `isBoundByEmailTemplate`, `boundSlotIndices`.
+- `GET /api/v1/email-templates/{id}/attachments/{pdf_template_id}/versions/{pdf_version_id}` (MCP `get_email_template_attachment_version`) — full published/active PDF version metadata and JSON (`layout`, `variables`, `flatVariables`, `computed`, `computedSummary`, `inputSchema`, `variableTypes`, `sampleData`, `referencedAssets`).
+
+Keys with only `email` scope may inspect `active`/`published` email versions only (`403 insufficient_scope` on email drafts). Unattached PDFs and PDF `draft` versions always return `404 not_found`.
 
 ### 3.4 Version detail — `GET /api/v1/email-templates/{id}/versions/{version_id}`
 

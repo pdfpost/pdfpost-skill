@@ -30,9 +30,9 @@
  *    reported, and non-plan limits (preview 30/h, cc <= 50, attachments <= 10, 18 MiB,
  *    50/100 pages, 2 MiB / 512 KiB, 25 versions, 100 logs, 200 WebP, 60 token req/min)
  *    are checked for wrong values.
- * 5. MCP tool list: all 28 canonical tool names must be documented; invented tool-like
+ * 5. MCP tool list: all 31 canonical tool names must be documented; invented tool-like
  *    identifiers are reported.
- * 6. Open API endpoints: all 28 canonical method+path entries must be documented;
+ * 6. Open API endpoints: all 31 canonical method+path entries must be documented;
  *    unknown `/api/v1/...` paths and wrong methods are reported (negative/console-only
  *    statements are exempt).
  * 7. Cross-cutting behaviours: maxLength/itemMaxLength 1..=1024 + runtime 1024-byte cap
@@ -106,6 +106,9 @@ const CANONICAL_TOOLS = [
   'create_email_template_version',
   'update_email_template_draft',
   'get_email_template_logs',
+  'list_email_template_attachments',
+  'get_email_template_attachment',
+  'get_email_template_attachment_version',
   'validate_render',
   'create_render_batch_token',
   'render_pdf',
@@ -142,6 +145,9 @@ const CANONICAL_ENDPOINTS = [
   ['POST', '/api/v1/email-templates/{id}/versions'],
   ['GET', '/api/v1/email-templates/{id}/versions/{version_id}'],
   ['PUT', '/api/v1/email-templates/{id}/versions/{version_id}'],
+  ['GET', '/api/v1/email-templates/{id}/attachments'],
+  ['GET', '/api/v1/email-templates/{id}/attachments/{pdf_template_id}'],
+  ['GET', '/api/v1/email-templates/{id}/attachments/{pdf_template_id}/versions/{pdf_version_id}'],
   ['POST', '/api/v1/deliver'],
   ['POST', '/api/v1/deliver/batch'],
 ];
@@ -1772,7 +1778,7 @@ function checkTools(markdownFiles, complete) {
     );
   }
 
-  // "28 tools" / "28 endpoints" count claims.
+  // "31 tools" / "31 endpoints" count claims.
   const countRe = /(\d{1,2})\s*(?:个)?\s*[^\d\n]{0,8}?(tools?|工具|endpoints?|端点)/gi;
   for (const file of markdownFiles) {
     const raw = readText(file);
@@ -1788,11 +1794,11 @@ function checkTools(markdownFiles, complete) {
         const n = Number(m[1]);
         const kind = m[2].toLowerCase();
         if (n < 20 || n > 99) continue;
-        const contextOk = /(pdfpost|mcp|open\s*api|\/api\/v1|28)/i.test(plain);
+        const contextOk = /(pdfpost|mcp|open\s*api|\/api\/v1|31)/i.test(plain);
         if (!contextOk) continue;
-        if (n !== 28) {
+        if (n !== 31) {
           const snippet = plain.slice(Math.max(0, m.index - 45), Math.min(plain.length, m.index + m[0].length + 45)).trim();
-          addError(section, file, idx + 1, `wrong ${kind.includes('tool') || kind === '工具' ? 'tool' : 'endpoint'} count: found ${n}, expected 28 (context: "${snippet}")`);
+          addError(section, file, idx + 1, `wrong ${kind.includes('tool') || kind === '工具' ? 'tool' : 'endpoint'} count: found ${n}, expected 31 (context: "${snippet}")`);
         } else noteCount();
       }
     });
@@ -1992,7 +1998,7 @@ function checkEndpoints(markdownFiles, complete) {
     const key = `${mention.file}:${mention.line}:${mention.path}`;
     if (unknownReported.has(key)) continue;
     unknownReported.add(key);
-    addWarning(section, mention.file, mention.line, `\`/api/v1${mention.path.replace(/^\/api\/v1/, '')}\` is not one of the 28 Open API endpoints (if this is a deliberately forbidden/console-only route, phrase it as such); verify`);
+    addWarning(section, mention.file, mention.line, `\`/api/v1${mention.path.replace(/^\/api\/v1/, '')}\` is not one of the 31 Open API endpoints (if this is a deliberately forbidden/console-only route, phrase it as such); verify`);
   }
 
   const missing = expectedKeys.filter((k) => !covered.has(k));
@@ -2135,8 +2141,8 @@ Checks:
   4. Plan/limit consistency across skills vs embedded canonical plan definitions
      plus preview 30/h, cc<=50, attachments<=10, 18 MiB, 50/100 pages, 2 MiB/512 KiB,
      25 versions, 100 logs, 200 WebP, 60 token/min
-  5. MCP tools: all 28 canonical tool names must be documented; invented tool-like names warned
-  6. Open API endpoints: all 28 canonical endpoints must be documented;
+  5. MCP tools: all 31 canonical tool names must be documented; invented tool-like names warned
+  6. Open API endpoints: all 31 canonical endpoints must be documented;
      unknown /api/v1 paths warned, wrong methods errored
   7. Cross-facts: maxLength/runtime cap 1024 (not 20,000); effective ~2 MiB JSON body limit;
      202 statusUrl/pollUrl shapes; 6-counter deliverySummary; managed_domain filter note

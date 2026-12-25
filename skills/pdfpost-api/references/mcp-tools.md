@@ -1,4 +1,4 @@
-# MCP Tools — All 28
+# MCP Tools — All 31
 
 > **When to read this:** when calling PDFPost through the hosted MCP server (`mcp__pdfpost__<tool>`), checking a tool's parameters/defaults/limits, deciding between two similar tools, or reading tool results and errors. For transport/client setup, see [mcp-connection.md](mcp-connection.md). For raw HTTP, see [open-api-endpoints.md](open-api-endpoints.md).
 
@@ -6,7 +6,7 @@
 
 - Server: `serverInfo` = `{name: "pdfpost-mcp", title: "PDFPost", version: "0.1.0"}`, website `https://pdfpost.app`. The server also sends MCP `instructions` summarizing the draft-only boundary and workflows (visible in `initialize` results in most clients).
 - Tool names have no prefix on the wire: `get_workspace`, `render_pdf`, etc. Most harnesses display them as **`mcp__pdfpost__<tool>`** (e.g. `mcp__pdfpost__render_pdf`), where `pdfpost` is the MCP server name configured by the client (`serverName: pdfpost`, `mcpServers.pdfpost`, `[mcp_servers.pdfpost]`). The underlying tool name is always the bare name.
-- All 28 tools map 1:1 to the 28 Open API endpoints. Each sends `Authorization: Bearer <key>`, `Accept: application/json` (except stream render, `application/pdf`), `X-PDFPost-Source: mcp`, `User-Agent: PDFPost-MCP/0.1.0`. The client never sets `X-PDFPost-Source` or the key in tool arguments.
+- All 31 tools map 1:1 to the 31 Open API endpoints. Each sends `Authorization: Bearer <key>`, `Accept: application/json` (except stream render, `application/pdf`), `X-PDFPost-Source: mcp`, `User-Agent: PDFPost-MCP/0.1.0`. The client never sets `X-PDFPost-Source` or the key in tool arguments.
 - **Strict input schemas**: every tool uses a strict Zod object. Unknown arguments, missing required fields, wrong types, and out-of-range values are rejected by the MCP SDK **before** any upstream call (the call returns `isError: true`). Optional fields are `.optional()` only, **not nullable** — omit an optional field rather than sending `null`, except `computed` (explicitly `object | null`) and fields noted as nullable.
 - Common scalar limits: IDs (`templateId`, `versionId`, `emailTemplateId`, `jobId`, etc.) 1..=128 chars; `limit` 1..=100; `idempotencyKey` 1..=128; `batchToken` 1..=8192; `q` ≤ 512; `cursor` ≤ 2048; `tz` ≤ 64; `locale` ≤ 32; `schemaVersion` 1..=10; `filename` limits per tool.
 - **ID naming convention (strict, zero-alias):** PDF template and render tools take and return `templateId`; email template and delivery tools take and return `emailTemplateId`; PDF attachment slots inside email templates and deliveries use `pdfTemplateId` / `pdfVersionId`.
@@ -39,13 +39,16 @@
 | 19 | `create_email_template_version` | `POST /email-templates/{id}/versions` | `templates:write` + Pro+ | Create email draft version (direct or clone) |
 | 20 | `update_email_template_draft` | `PUT /email-templates/{id}/versions/{version_id}` | `templates:write` + Pro+ | Full-replacement update of an email `draft` version |
 | 21 | `get_email_template_logs` | `GET /email-templates/{id}/logs` | `logs:read` + Pro+ | Recent email logs (≤100, recipients masked) |
-| 22 | `validate_render` | `POST /validate` | `render` **or** `templates:read` | Zero-charge dry-run validation (object or array; keep the request body under the effective ~2 MiB API limit) |
-| 23 | `create_render_batch_token` | `POST /render/batch-token` | `render` | Temporary WebP/SVG upload slots (static `image/webp` or `image/svg+xml`, ≤ 5 MiB, ≤ 200) |
-| 24 | `render_pdf` | `POST /render` | `render` | Sync single PDF; default `output:"stream"` embedded PDF, or `"artifact"` URL |
-| 25 | `render_pdf_batch` | `POST /render/batch` | `render` | Async batch render → `202` + `jobId` → ZIP |
-| 26 | `deliver_email` | `POST /deliver` | `email` + Pro+ | Async single email delivery → `202` + `jobId` |
-| 27 | `deliver_email_batch` | `POST /deliver/batch` | `email` + Pro+ | Async batch email delivery → `202` + `jobId` |
-| 28 | `get_job` | `GET /jobs/{job_id}` | `render` / `email` by `jobType` | Poll render/delivery jobs; errors, billing, download URL |
+| 22 | `list_email_template_attachments` | `GET /email-templates/{id}/attachments` | `email` / `templates:read` / `templates:write` + Pro+ | Attached PDF slots, binding mode, deliverability & per-slot schemas (no PDF drafts) |
+| 23 | `get_email_template_attachment` | `GET /email-templates/{id}/attachments/{pdf_template_id}` | `email` / `templates:read` / `templates:write` + Pro+ | Attached PDF detail, binding slots, schema & ≤25 published/active versions |
+| 24 | `get_email_template_attachment_version` | `GET /email-templates/{id}/attachments/{pdf_template_id}/versions/{pdf_version_id}` | `email` / `templates:read` / `templates:write` + Pro+ | Full metadata & JSON for a published/active attached PDF version |
+| 25 | `validate_render` | `POST /validate` | `render` **or** `templates:read` | Zero-charge dry-run validation (object or array; keep the request body under the effective ~2 MiB API limit) |
+| 26 | `create_render_batch_token` | `POST /render/batch-token` | `render` | Temporary WebP/SVG upload slots (static `image/webp` or `image/svg+xml`, ≤ 5 MiB, ≤ 200) |
+| 27 | `render_pdf` | `POST /render` | `render` | Sync single PDF; default `output:"stream"` embedded PDF, or `"artifact"` URL |
+| 28 | `render_pdf_batch` | `POST /render/batch` | `render` | Async batch render → `202` + `jobId` → ZIP |
+| 29 | `deliver_email` | `POST /deliver` | `email` + Pro+ | Async single email delivery → `202` + `jobId` |
+| 30 | `deliver_email_batch` | `POST /deliver/batch` | `email` + Pro+ | Async batch email delivery → `202` + `jobId` |
+| 31 | `get_job` | `GET /jobs/{job_id}` | `render` / `email` by `jobType` | Poll render/delivery jobs; errors, billing, download URL |
 
 ## Workspace and overview
 
@@ -218,6 +221,18 @@ Free workspaces receive `403 plan_email_not_supported` on all of these. `templat
 ### `get_email_template_logs`
 
 `emailTemplateId` (required); `status?` (`succeeded|failed|processing`); `source?` (`api|agent|console`); `limit?` (1..=100, default 20). **No `channel` filter.** Recipients are masked; includes `emailVersionId`, `mailChannelId`, `routingMatchedBy`, `providerMessageId`, timings, billing fields.
+
+### `list_email_template_attachments`
+
+`emailTemplateId` (required); `versionId?` (optional email version id; resolves `versionId → active → draft`). Scope: `email`, `templates:read`, or `templates:write` (+ Pro+). Keys with only `email` scope cannot inspect email `draft` versions (`403 insufficient_scope`). Returns `attachmentCount` and slot-ordered `items[]` with `bindingMode` (`latest|pinned`), `pinnedPdfVersionId`, `resolvedPdfVersionId`, `pdfActiveVersionId`, `hasNewerActiveVersion`, `deliverable`, `inputSchema`, `variables`, `variableTypes`, `sampleData`.
+
+### `get_email_template_attachment`
+
+`emailTemplateId` (required), `pdfTemplateId` (required), `versionId?` (optional email version id). Scope/guard as above. Returns `404` if `pdfTemplateId` is not attached to the resolved email version. Includes `slots[]`, resolved schema (`inputSchema`, `variables`, `variableTypes`, `computedSummary`, `sampleData`), and up to 25 published/active `versions[]` (no PDF drafts, no `draftVersionId`).
+
+### `get_email_template_attachment_version`
+
+`emailTemplateId` (required), `pdfTemplateId` (required), `pdfVersionId` (required), `versionId?` (optional email version id). Scope/guard as above. Returns full metadata and JSON (`layout`, `variables`, `flatVariables`, `computed`, `computedSummary`, `inputSchema`, `variableTypes`, `sampleData`, `referencedAssets`, `isCurrentActive`, `isBoundByEmailTemplate`, `boundSlotIndices`). Returns `404` for PDF drafts or unattached PDFs.
 
 ## Email template writes (Pro+)
 
@@ -400,4 +415,4 @@ Scope is enforced by `jobType`: `batch_render` needs `render`; `single_deliver`/
 | Timeout | Client-defined | 60 s default upstream timeout (`PDFPOST_MCP_UPSTREAM_TIMEOUT_MS`, 5 s–600 s) |
 | Error surface | JSON body + HTTP status | `isError: true` + structured content + hint (except HTTP-layer 401/403/405/500) |
 
-> The 28 tools map 1:1 to the 28 Open API endpoints.
+> The 31 tools map 1:1 to the 31 Open API endpoints.

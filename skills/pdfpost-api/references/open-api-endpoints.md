@@ -1,4 +1,4 @@
-# Open API Endpoints (`/api/v1/*`) — All 28
+# Open API Endpoints (`/api/v1/*`) — All 31
 
 > **When to read this:** when you need the raw HTTP contract for any PDFPost endpoint: method, path, scope, plan gate, query/body parameters with types and constraints, response shape, headers, pagination, and request/response examples for validate, render, batch-token, batch render, deliver, deliver batch, and jobs. For MCP tool names and defaults, see [mcp-tools.md](mcp-tools.md).
 
@@ -22,7 +22,7 @@
 
 > **Request body size**: the documented batch payload limit is 32 MiB and the MCP transport allows 36 MiB, but the Open API server currently enforces a default **2 MiB** JSON body limit. Any request body above ~2 MiB is rejected with HTTP `413` before the handler runs (MCP surfaces `http_413`). Keep `data`/`recipients` payloads small and split large batches; the 32 MiB figure is not currently reachable through the API.
 
-## Master table — 28 endpoints
+## Master table — 31 endpoints
 
 | # | Method | Path | Scope | Plan | Purpose |
 | :---: | --- | --- | --- | :---: | --- |
@@ -52,8 +52,11 @@
 | 24 | POST | `/email-templates/{id}/versions` | `templates:write` | Pro+ | Create email draft version: direct content or clone (`201`) |
 | 25 | GET | `/email-templates/{id}/versions/{version_id}` | `templates:read` | Pro+ | Full email version content |
 | 26 | PUT | `/email-templates/{id}/versions/{version_id}` | `templates:write` | Pro+ | Replace an email **draft** version (only `draft`) |
-| 27 | POST | `/deliver` | `email` | Pro+ | Single high-priority async email delivery (`202`) |
-| 28 | POST | `/deliver/batch` | `email` | Pro+ | Batch async email delivery (`202`) |
+| 27 | GET | `/email-templates/{id}/attachments` | `email` / `templates:read` / `templates:write` | Pro+ | Relationship-scoped PDF attachment slot list, binding mode, deliverability & schemas |
+| 28 | GET | `/email-templates/{id}/attachments/{pdf_template_id}` | `email` / `templates:read` / `templates:write` | Pro+ | Attached PDF template detail, binding slots, schema & ≤25 published/active versions |
+| 29 | GET | `/email-templates/{id}/attachments/{pdf_template_id}/versions/{pdf_version_id}` | `email` / `templates:read` / `templates:write` | Pro+ | Full metadata & JSON payload for a published/active version of an attached PDF |
+| 30 | POST | `/deliver` | `email` | Pro+ | Single high-priority async email delivery (`202`) |
+| 31 | POST | `/deliver/batch` | `email` | Pro+ | Batch async email delivery (`202`) |
 
 > Scope gate details: `POST /validate` accepts either `render` or `templates:read`; `POST /preview` needs `templates:read`; `GET /jobs/{id}` authenticates with either `render` or `email`, then requires the scope matching the job's `jobType` (`403 insufficient_scope` with that scope otherwise).
 
@@ -680,7 +683,7 @@ Response `201`: `{ emailTemplateId, name, description, status: "unlaunched", ena
 
 Query: `versionId?` (must belong to this template; else `404`). Target version resolution: `versionId` → active → draft. Returns `emailTemplateId`, metadata, masked `routing` (`null` / `channel` / `rule` summary), `metrics30d {emailCount, emailDeltaPct, deliveryRate, failedCount, pdfCount}`, email-only `inputSchema`, `attachments` (with per-slot PDF schemas), email `variables`, `versionId`, `versionNumber`, `schemaHash`, `templateStatus`, `status` (target version's status or template status), `enabled`, `activeVersionId`, `draftVersionId`, `attachmentCount`, `latestChangelog`, `createdBy`/`updatedBy`, timestamps. Works for unlaunched/disabled templates (no `template_disabled`).
 
-`attachments[]` entries: `{slotIndex, pdfTemplateId, pdfTemplateName, pdfVersionId, pdfVersionNum, bindingMode, pinnedPdfVersionId, pdfActiveVersionNumber, filenameRule, variables, inputSchema, sampleData}`. Top-level `inputSchema` is closed (`additionalProperties: false`) for email-owned variables only; each attachment slot exposes its own PDF `inputSchema`, `variables`, and `sampleData`.
+`attachments[]` entries: `{slotIndex, pdfTemplateId, pdfTemplateName, pdfTemplateEnabled, pdfVersionId, pdfVersionNum, bindingMode, pinnedPdfVersionId, pdfActiveVersionId, pdfActiveVersionNumber, filenameRule, variables, inputSchema, sampleData}`. Top-level `inputSchema` is closed (`additionalProperties: false`) for email-owned variables only; each attachment slot exposes its own PDF `inputSchema`, `variables`, and `sampleData`.
 
 ### 20. `GET /api/v1/email-templates/{id}/logs` — `logs:read`
 
@@ -720,13 +723,35 @@ Full replacement of a **draft** email version (same structure as console `W08-E`
 
 Only `draft` versions are writable → otherwise `409 template_version_not_draft`; missing → `404 not_found`; invalid params/schema → `400 invalid_template_params` or `400 attachment_pdf_not_published`. Response `200`: `{ emailTemplateId, versionId, schemaHash, varCount, attachmentCount, changelog, updatedAt }`.
 
+### 25–27. Email template attachment inspection (`email` / `templates:read` / `templates:write`, Pro+)
+
+Relationship-scoped read-only endpoints allowing least-privilege keys (including `email`-only and `templates:write`-only keys) to inspect PDF templates attached to an email template version without granting workspace-wide PDF read access.
+
+Shared rules for all 3 endpoints:
+- Optional query `?versionId=<email_version_id>` resolves `versionId` → `activeVersionId` → `draftVersionId`.
+- **Email draft guard**: keys with only `email` scope (no `templates:read` or `templates:write`) can inspect `active`/`published` email versions only; targeting an email `draft` version returns `403 insufficient_scope` (`requiredScope: "templates:read or templates:write"`).
+- **Strict attachment isolation**: `{pdf_template_id}` must appear in at least one slot of the resolved email template version, otherwise `404 not_found`.
+- **Published-only PDF versions**: PDF `draft` versions are never exposed (omitted from `versions[]` and `latestChangelog`, no `draftVersionId`, and `404 not_found` on the version detail endpoint).
+
+#### 25. `GET /api/v1/email-templates/{id}/attachments`
+
+Returns `{ emailTemplateId, emailTemplateName, templateStatus, emailVersionId, emailVersionNumber, emailVersionStatus, attachmentCount, items[] }` in `slotIndex` order (duplicate `pdfTemplateId` slots preserved). Each item includes `slotIndex`, `pdfTemplateId`, `pdfTemplateName`, `pdfTemplateDescription`, `pdfTemplateCategory`, `pdfTemplateStatus` (`enabled|disabled|unlaunched|deleted`), `pdfTemplateEnabled`, `bindingMode` (`latest|pinned`), `pinnedPdfVersionId`, `resolvedPdfVersionId`, `resolvedPdfVersionNumber`, `resolvedPdfVersionStatus`, `pdfActiveVersionId`, `pdfActiveVersionNumber`, `hasNewerActiveVersion`, `deliverable`, `filenameRule`, `schemaHash`, `varCount`, `pageFormat`, `paginationMode`, `variables`, `inputSchema`, `variableTypes`, `sampleData`, and `updatedAt`.
+
+#### 26. `GET /api/v1/email-templates/{id}/attachments/{pdf_template_id}`
+
+Returns metadata, `slots[]` (all slots referencing this PDF with `slotIndex`, `bindingMode`, `pinnedPdfVersionId`, `resolvedPdfVersionId`, `resolvedPdfVersionNumber`, `resolvedPdfVersionStatus`, `hasNewerActiveVersion`, `deliverable`, `filenameRule`), resolved schema (`schemaVersionId`, `schemaHash`, `variables`, `inputSchema`, `variableTypes`, `computedSummary`, `sampleData`), and `versions[]` (up to `versionsLimit: 25` published/active versions, each carrying `isCurrentActive`, `isBoundByEmailTemplate`, `boundSlotIndices`). `latestChangelog` comes strictly from `active_version_id`. Missing or unattached PDF → `404 not_found`.
+
+#### 27. `GET /api/v1/email-templates/{id}/attachments/{pdf_template_id}/versions/{pdf_version_id}`
+
+Returns full metadata and JSON payload for one published/active version of an attached PDF: `emailTemplateId`, `emailVersionId`, `emailVersionStatus`, `id`, `pdfTemplateId`, `pdfTemplateName`, `pdfTemplateStatus`, `pdfTemplateEnabled`, `pdfActiveVersionId`, `pdfActiveVersionNumber`, `versionNumber`, `status`, `isCurrentActive`, `isBoundByEmailTemplate`, `boundSlotIndices`, `sourceVersionId`, `sourceVersionNumber`, `kind`, `schemaVersion`, `pageFormat`, `paginationMode`, `layout`, `variables` (raw map), `flatVariables`, `computed`, `computedSummary`, `inputSchema`, `variableTypes`, `sampleData`, `referencedAssets`, `schemaHash`, `varCount`, `changelog`, `updatedAt`, `publishedAt`. PDF `draft` version or unattached PDF → `404 not_found`.
+
 ---
 
-## 25–26. Email delivery (Pro+)
+## 28–29. Email delivery (Pro+)
 
 Both endpoints require `email` scope + Pro/Business, accept `Idempotency-Key` (24 h), reserve quota at submission, and return `202` + `jobId`.
 
-### 25. `POST /api/v1/deliver` — single high-priority async delivery
+### 28. `POST /api/v1/deliver` — single high-priority async delivery
 
 Body (strict single-recipient shape):
 
@@ -789,7 +814,7 @@ curl -sS -X POST "$API_BASE/deliver" \
   }'
 ```
 
-### 26. `POST /api/v1/deliver/batch` — batch async delivery
+### 29. `POST /api/v1/deliver/batch` — batch async delivery
 
 Body (**no top-level `attachments` field**):
 
