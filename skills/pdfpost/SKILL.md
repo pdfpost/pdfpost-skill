@@ -79,7 +79,7 @@ Tools appear as `mcp__pdfpost__<tool>` in most harnesses. Prefer MCP for agent w
 2. `create_email_template` with `name`, `subject`, `bodyFormat`, `bodyContent`, `variables`, optional `attachments`, and optional routing binding (`mailBindingType` + `mailChannelId` or `mailRoutingRuleId`). Attached PDF templates must already be enabled with an active/published version.
 3. Iterate with `update_email_template_draft` (full replacement — send the complete state).
 4. A human publishes/enables it in the console; publishing requires a routing binding.
-5. `deliver_email` (one `to`, `cc` ≤ 10, email-only `data`, slot-ordered `attachments: [{pdfTemplateId, data?}]` with `{}` to skip a slot) or `deliver_email_batch` (per-recipient `data` and `attachments` inside `recipients[]`, no top-level `attachments`) → `202` + `jobId` (responses carry `pollUrl`) → `get_job`.
+5. `deliver_email` (one `to`, `cc` ≤ 50, email-only `data`, slot-ordered `attachments: [{pdfTemplateId, data?}]` with `{}` to skip a slot) or `deliver_email_batch` (per-recipient `data` and `attachments` inside `recipients[]`, no top-level `attachments`) → `202` + `jobId` (responses carry `pollUrl`) → `get_job`.
 
 ## Hard rules
 
@@ -107,7 +107,7 @@ Cross-cutting limits (full tables in [limits-and-plans.md](../pdfpost-api/refere
 - PDF render: ≤ 50 pages per synchronous render, ≤ 100 pages per batch item. Preview truncates at 30 pages.
 - Request body: the documented batch payload cap is 32 MiB and the MCP request-body cap is 36 MiB, **but the API server currently enforces a default 2 MiB JSON body limit**, so raw JSON bodies above ~2 MiB are rejected with `413` before the handler. Keep JSON request bodies under 2 MiB (split batches, trim `sampleData`, keep template drafts compact).
 - Draft sizes: PDF `layout` + `variables` + `computed` ≤ 2 MiB; `sampleData` ≤ 512 KiB; email `bodyContent` ≤ 512 KiB; email `sampleData` ≤ 512 KiB. Names 1..=80 chars; descriptions ≤ 500; changelog ≤ 500; email subject ≤ 500.
-- Email: `cc` ≤ 10 (≤ 11 recipients per message), ≤ 10 attachment slots, rendered dynamic PDF attachments ≤ 18 MiB per message.
+- Email: `cc` ≤ 50 (≤ 51 recipients per message; email quota = `1 + unique cc`, PDFs billed once per active slot), ≤ 10 attachment slots, rendered dynamic PDF attachments ≤ 18 MiB per message.
 - Idempotency replay window: 24 h. Artifacts: presigned URL 15 min, stored 24 h.
 - Workspace limits: ≤ 50 active API keys, ≤ 50 mail routing rules, ≤ 10 workspaces per user (≤ 1 owned Free workspace).
 - Available plans: `free`, `pro`, and `business`. Free cannot create `email`-scoped API keys.

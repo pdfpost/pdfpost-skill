@@ -50,7 +50,7 @@ Workspace/account limits: `max_active_api_keys = 50`, `max_mail_routing_rules = 
 | Item | Limit / rule | Error |
 | --- | --- | --- |
 | `to` | Exactly one valid address per message | `400 invalid_mail_channel_params` |
-| `cc` | ≤ 10 unique addresses after case-insensitive de-dupe; `to + cc` ≤ 11 | `400 recipient_limit_exceeded` (`maxCc: 10`) |
+| `cc` | ≤ 50 unique addresses after case-insensitive de-dupe; `to + cc` ≤ 51 (`1 + unique cc` email credits per message) | `400 recipient_limit_exceeded` (`maxCc: 50`) |
 | Batch recipients | 1..=`max_batch_size` (Pro 100, Business 200; Free blocked) | `400 batch_limit_exceeded`, empty `400 invalid_template_params` |
 | Delivery `attachments` | Exact slot count and `pdfTemplateId` order matching template version; `data: {}` skips slot | `422 schema_validation_failed` (`invalid_attachments_length` / `attachment_template_mismatch`) |
 | `channelId` + `routingRuleId` | Mutually exclusive | `400 invalid_deliver_routing` |
@@ -76,8 +76,8 @@ Workspace/account limits: `max_active_api_keys = 50`, `max_mail_routing_rules = 
 ## 5. Quota semantics
 
 - Quota is tracked per monthly workspace period with two-phase reserve → commit/release.
-- Successful delivery commits `1` email plus `1` PDF per **active (non-skipped)** attachment slot (`attachments[slot].data != {}`).
-- Batch reserves `sum(active PDFs across all recipients)` and `M` emails, and settles per successfully sent recipient, releasing the rest.
+- Successful delivery commits `1 + unique cc` email credits plus `1` PDF per **active (non-skipped)** attachment slot (`attachments[slot].data != {}`).
+- Batch reserves `sum(active PDFs across all recipients)` and `sum(1 + unique cc)` email credits, and settles per successfully sent recipient, releasing the rest.
 - Any synchronous failure before provider acceptance releases the reservation (`billed = {pdf: 0, email: 0}`).
 - A `250 OK` commits the charge; later hard bounces/complaints do **not** refund quota.
 - Insufficient quota at submission → `429 quota_exceeded` (`metric: "email" | "pdf"`, `upgradeUrl`, `billed: false`).
@@ -114,7 +114,7 @@ Workspace/account limits: `max_active_api_keys = 50`, `max_mail_routing_rules = 
 | 400 | `invalid_mail_channel_params` | Invalid email address in `to`/`cc`/`replyTo` | Fix the address |
 | 400 | `invalid_render_params` | `Idempotency-Key` > 128 chars | Use ≤ 128 chars |
 | 400 | `attachment_pdf_not_published` | Attached PDF template missing/disabled/no active version, or invalid `pdfVersionId` | Enable/publish the PDF template or fix the pin |
-| 400 | `recipient_limit_exceeded` | More than 10 unique `cc` (`to + cc > 11`) | Reduce `cc` or use batch (`maxCc: 10`) |
+| 400 | `recipient_limit_exceeded` | More than 50 unique `cc` (`to + cc > 51`) | Reduce `cc` or use batch (`maxCc: 50`) |
 | 400 | `batch_limit_exceeded` | `recipients` exceeds `max_batch_size` | Split batch or upgrade |
 | 400 | `email_template_disabled` | Template unlaunched or disabled | Publish and enable in console |
 | 400 | `email_template_has_no_active_version` | Enable attempted before publish / defensive fallback | Publish a version first |

@@ -735,14 +735,14 @@ Body (strict single-recipient shape):
 | `emailTemplateId` | string | yes | Must be enabled with an active version. Unlaunched/disabled (`enabled=false`) → `400 email_template_disabled` (checked first); enabled with no active version → `400 email_template_has_no_active_version` |
 | `versionId` | string? | no | Defaults to active; explicit must belong and be active/published — **draft → `400 invalid_template_params`**; unknown → `404 not_found` |
 | `to` | string | yes | One valid email address |
-| `cc` | string[]? | no | ≤ 10 unique valid addresses (`to + cc <= 11`); over → `400 recipient_limit_exceeded` (`maxCc: 10`, `billed: false`) |
+| `cc` | string[]? | no | ≤ 50 unique valid addresses (`to + cc <= 51`; each unique CC counts as 1 email quota credit); over → `400 recipient_limit_exceeded` (`maxCc: 50`, `billed: false`) |
 | `replyTo` | string? | no | One valid email address |
 | `data` | object? | no | Email-owned render data only (used for `subject`, `bodyContent`, and attachment `filenameRule`); default `{}`; must match the email closed `inputSchema` (`422 schema_validation_failed`, `fields[]`) |
 | `attachments` | array? | no | Slot-ordered `[{pdfTemplateId, data?}]` matching the template version's defined slots exactly (count + `pdfTemplateId` order; no runtime slot override). Pass `data: {}` (or omit `data`) on any slot to skip validation, rendering, attachment, and PDF quota for that slot. Omit or pass `[]` only when the template defines 0 attachment slots. Every non-skipped PDF template must be enabled with an active/published version (`400 attachment_pdf_not_published`) |
 | `channelId` | string? | no | Explicit mail channel; **mutually exclusive** with `routingRuleId` (`400 invalid_deliver_routing`); omit both to use the template binding |
 | `routingRuleId` | string? | no | Explicit routing rule; mutually exclusive with `channelId` |
 
-Preflight is synchronous and zero-charge on failure: route preflight (configured/enabled/DNS-verified channel; current delivery workers send only via BYO channels, so `managed_domain` channels are excluded and a route whose only channel is managed-domain fails with `mail_channel_disabled`), email `data` + per-slot `attachments` validation, quota reservation (1 email + active non-skipped PDFs). Attachment render/size failures or synchronous SMTP failures are recorded on the job and release the reservation; a `250 OK` acceptance commits the charge. A later hard bounce does not refund.
+Preflight is synchronous and zero-charge on failure: route preflight (configured/enabled/DNS-verified channel; current delivery workers send only via BYO channels, so `managed_domain` channels are excluded and a route whose only channel is managed-domain fails with `mail_channel_disabled`), email `data` + per-slot `attachments` validation, quota reservation (`1 + unique cc` email credits + active non-skipped PDFs). Attachment render/size failures or synchronous SMTP failures are recorded on the job and release the reservation; a `250 OK` acceptance commits the charge. A later hard bounce does not refund.
 
 Response `202` (actual current shape):
 
@@ -799,13 +799,13 @@ Body (**no top-level `attachments` field**):
 | `versionId` | string? | no | As above (draft → `400 invalid_template_params`) |
 | `recipients` | object[] | yes | `1..=max_batch_size` (Pro 100 / Business 200; Free disabled); empty → `400 invalid_template_params`; over → `400 batch_limit_exceeded` |
 | `recipients[].to` | string | yes | One valid email |
-| `recipients[].cc` | string[]? | no | ≤ 10 unique |
+| `recipients[].cc` | string[]? | no | ≤ 50 unique (each unique CC counts as 1 email quota credit) |
 | `recipients[].replyTo` | string? | no | Valid email |
 | `recipients[].data` | object? | no | Per-recipient email-only data (subject, body, attachment `filenameRule`); default `{}` |
 | `recipients[].attachments` | array? | no | Per-recipient slot-ordered `[{pdfTemplateId, data?}]` matching template version slots; pass `data: {}` on a slot to skip rendering and billing that PDF for this recipient |
 | `channelId` / `routingRuleId` | string? | no | Mutually exclusive; omit both for template binding |
 
-All-or-nothing preflight: any invalid recipient, attachment, route, or schema failure rejects the entire batch (`422 schema_validation_failed`, `400 attachment_pdf_not_published`, etc.) with **0 quota**. On acceptance, quota is reserved (`sum` of active non-skipped PDF slots across recipients, `M` emails) and settled per successful recipient. Batch payloads are stored in R2; if R2 is unconfigured → `503 service_unavailable`.
+All-or-nothing preflight: any invalid recipient, attachment, route, or schema failure rejects the entire batch (`422 schema_validation_failed`, `400 attachment_pdf_not_published`, etc.) with **0 quota**. On acceptance, quota is reserved (`sum` of active non-skipped PDF slots across recipients, `sum(1 + unique cc)` email credits) and settled per successful recipient. Batch payloads are stored in R2; if R2 is unconfigured → `503 service_unavailable`.
 
 Response `202` (actual current shape):
 

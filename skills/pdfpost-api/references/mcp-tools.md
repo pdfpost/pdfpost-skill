@@ -341,7 +341,7 @@ Both require `email` scope + Pro/Business, and return `202` + `jobId` with `poll
 | `emailTemplateId` | string (1..=128) | yes | Enabled + active version |
 | `versionId` | string? (1..=128) | no | Defaults to active; explicit draft → `400 invalid_template_params` |
 | `to` | email string | yes | Single recipient |
-| `cc` | email[]? (≤10) | no | `to + cc <= 11` |
+| `cc` | email[]? (≤50) | no | `to + cc <= 51`; each unique CC counts as 1 email quota credit |
 | `replyTo` | email string? | no | |
 | `data` | object? | no | Default `{}`; email-owned variables only (subject, body, attachment `filenameRule`) |
 | `attachments` | array? (≤10) | no | Slot-ordered `[{pdfTemplateId, data?}]` matching the template version slots exactly; pass `data: {}` to skip a slot; omit or `[]` only when the template has 0 slots |
@@ -349,7 +349,7 @@ Both require `email` scope + Pro/Business, and return `202` + `jobId` with `poll
 | `routingRuleId` | string? (1..=128) | no | Mutually exclusive with `channelId` |
 | `idempotencyKey` | string? (1..=128) | no | 24 h replay of the original `202` |
 
-Returns `202` body (current API): `{jobId, requestId, status:"queued", pollUrl, estimatedAttachments}` (`estimatedAttachments` counts active non-skipped slots). Poll `get_job` for the delivery receipt. Quota reserved `(active non-skipped PDFs, 1 email)`; charged only on successful send/acceptance; failures release.
+Returns `202` body (current API): `{jobId, requestId, status:"queued", pollUrl, estimatedAttachments}` (`estimatedAttachments` counts active non-skipped slots). Poll `get_job` for the delivery receipt. Quota reserved `(active non-skipped PDFs, 1 + unique cc emails)`; charged only on successful send/acceptance; failures release.
 
 ### `deliver_email_batch`
 
@@ -357,7 +357,7 @@ Returns `202` body (current API): `{jobId, requestId, status:"queued", pollUrl, 
 | --- | --- | --- | --- |
 | `emailTemplateId` | string (1..=128) | yes | Enabled + active version |
 | `versionId` | string? (1..=128) | no | As above |
-| `recipients` | array (min 1) | yes | `1..=max_batch_size` (Pro 100 / Business 200); each `{to, cc? (≤10), replyTo?, data?, attachments?: [{pdfTemplateId, data?}]}` (no top-level `attachments` field) |
+| `recipients` | array (min 1) | yes | `1..=max_batch_size` (Pro 100 / Business 200); each `{to, cc? (≤50), replyTo?, data?, attachments?: [{pdfTemplateId, data?}]}` (no top-level `attachments` field; email quota is `1 + unique cc` per sent recipient) |
 | `channelId` | string? (1..=128) | no | Mutually exclusive with `routingRuleId` |
 | `routingRuleId` | string? (1..=128) | no | Mutually exclusive with `channelId` |
 | `idempotencyKey` | string? (1..=128) | no | 24 h replay |

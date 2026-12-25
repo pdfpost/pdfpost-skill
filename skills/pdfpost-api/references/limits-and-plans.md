@@ -36,7 +36,7 @@ Account and workspace limits:
 | Persistent asset upload-token | **30 requests/min/workspace** | Separate limiter on `POST /api/v1/templates/assets/upload-token` (in addition to workspace RPM). Over limit → `429 rate_limit_exceeded` with `retryAfterSecs`. |
 | Batch-token issuance | **60 requests/min/workspace** | Separate limiter on `POST /api/v1/render/batch-token`. Over limit → `429 rate_limit_exceeded` with `retryAfterSecs` (message "Batch upload token rate limit exceeded…"); no `limitRpm`/`billed` fields on this one. |
 | PDF quota | Monthly workspace quota (`get_workspace.quota`) | `429 quota_exceeded` with `metric: "pdf"`, `billed: false`, `upgradeUrl`. Sync render charges 1 on success; batch settles only successful items; failures release reservations. |
-| Email quota | Monthly workspace quota (`get_workspace.quota`) | `429 quota_exceeded` with `metric: "email"`, `billed: false`, `upgradeUrl`. A message with N attachments reserves N PDF + 1 email; commits on successful send; releases on synchronous failure/attachment failure. A hard bounce after acceptance does not refund. |
+| Email quota | Monthly workspace quota (`get_workspace.quota`) | `429 quota_exceeded` with `metric: "email"`, `billed: false`, `upgradeUrl`. A message with `N` active non-skipped attachments and `C` unique CCs reserves `N` PDF + `1 + C` email credits; commits on successful send; releases on synchronous failure/attachment failure. A hard bounce after acceptance does not refund. |
 | `validate` / `preview` | 0 quota | `POST /validate` consumes 0 quota and writes no audit; preview consumes 0 PDF quota (but is rate-limited and audited). |
 | Idempotent replay | 0 charge | Replays return `billedPdf: 0` / `idempotentReplay: true` or the original `202` without re-charging. |
 
@@ -99,7 +99,7 @@ Quota is reserved per request (`quota_reservations` with a TTL) and settled/rele
 | Item | Limit | Notes |
 | --- | --- | --- |
 | `to` | One valid email address | Strict single-recipient body for `POST /deliver`; use `/deliver/batch` for many. |
-| `cc` | ≤ 10 unique addresses | `to + cc <= 11`; over → `400 recipient_limit_exceeded` with `maxCc: 10`, `billed: false`. |
+| `cc` | ≤ 50 unique addresses | `to + cc <= 51`; each unique CC counts as 1 email quota credit (`1 + cc.len()` per message); over → `400 recipient_limit_exceeded` with `maxCc: 50`, `billed: false`. |
 | `recipients[]` (batch) | `1..=max_batch_size` (Pro 100 / Business 200; Free disabled) | Over → `400 batch_limit_exceeded`; empty → `400 invalid_template_params`. Any recipient/schema failure rejects the whole batch (`422 schema_validation_failed`, 0 quota). |
 | Attachment slots | ≤ 10 per message | Slot-ordered `[{pdfTemplateId, data?}]` matching template version slots (no runtime override); `data: {}` skips rendering, attachment, and PDF quota for that slot. |
 | Rendered attachments | ≤ 18 MiB total per message | Original bytes combined. On the async `deliver*` path the worker aborts before sending and records `attachments_size_exceeded` on the job item (quota released); the console test-send endpoint returns `400 attachments_size_exceeded` (`actualBytes`, `maxBytes`, `billed: false`). |
@@ -139,7 +139,7 @@ MCP-side Zod schemas are stricter than the raw API in a few places and reject un
 | `render_pdf.filename` | ≤ 160 chars |
 | `render_pdf_batch.filename` | ≤ 200 chars |
 | `filenameRule` (batch render + attachment slots) | 1..=240 chars (MCP validates 240 before calling upstream) |
-| `cc` / batch recipient `cc` | ≤ 10 addresses |
+| `cc` / batch recipient `cc` | ≤ 50 addresses |
 | `attachments` | ≤ 10 slots |
 | `data` | render: object; batch render: array min 1; validate: object or non-empty array |
 | `files` (batch token) | 1..=200; `clientRef` 1..=120; `contentLength` integer 1..=5242880 |

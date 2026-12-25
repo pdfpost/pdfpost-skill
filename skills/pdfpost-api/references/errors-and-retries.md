@@ -97,7 +97,7 @@ The MCP server adds a `hint` for: `unauthorized`, `invalid_api_key`, `api_key_re
 | `typst_inline_forbidden` | Inline `typst`/`scene` payload or `kind:"typst"` — `billed:false` | Use a published `templateId`; workspace templates are Scene JSON only. |
 | `attachment_pdf_not_published` | Attachment PDF template disabled/unlaunched/no active version, or bad `pdfVersionId` — `billed:false` | Publish/enable the PDF template or fix/omit the pin. |
 | `attachments_size_exceeded` | Combined rendered PDF attachments > 18 MiB — `actualBytes`, `maxBytes`, `billed:false`. Returned synchronously by console test-send; on async `/deliver*` the same code appears as a job item `errorCode` (`202` was already returned and the reservation is released) | Reduce attachment count/size. |
-| `recipient_limit_exceeded` | `cc` > 10 unique (or `to + cc` > 11) — `maxCc: 10`, `billed:false` | Split delivery or use batch. |
+| `recipient_limit_exceeded` | `cc` > 50 unique (or `to + cc` > 51) — `maxCc: 50`, `billed:false` | Split delivery or use batch. |
 | `invalid_deliver_routing` | Both `channelId` and `routingRuleId` | Send only one, or neither (template binding). |
 | `email_template_disabled` | Delivery target email template unlaunched/disabled — `billed:false` | Publish + enable, or pass a valid `versionId` on an enabled template. |
 | `email_template_has_no_active_version` | Console enable before any publish; defensive delivery fallback for an enabled template with no active version (an unlaunched/disabled template returns `email_template_disabled` first) | Publish a version first. |

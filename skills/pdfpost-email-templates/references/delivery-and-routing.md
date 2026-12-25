@@ -25,7 +25,7 @@ Headers: `Authorization: Bearer ppk_...`, `Content-Type: application/json`, opti
 | `emailTemplateId` | string | Yes | Non-empty; must belong to this workspace (`404` otherwise) |
 | `versionId` | string \| null | No | Omitted → template `activeVersionId`. Explicit: must belong to the template and be `active` or `published`. A `draft` version → `400 invalid_template_params`; unknown → `404 not_found`. |
 | `to` | string | Yes | Exactly one valid address (see §2.1) |
-| `cc` | string[] | No | Default `[]`; each valid; duplicates removed case-insensitively; at most **10 unique** addresses; total recipients (to + cc) ≤ 11. Over limit → `400 recipient_limit_exceeded` (`maxCc: 10`). |
+| `cc` | string[] | No | Default `[]`; each valid; duplicates removed case-insensitively; at most **50 unique** addresses; total recipients (to + cc) ≤ 51. Each unique CC counts as 1 email quota credit (`1 + unique cc` per message). Over limit → `400 recipient_limit_exceeded` (`maxCc: 50`). |
 | `replyTo` | string \| null | No | Valid address; overrides the channel's `reply_to` for this message |
 | `data` | object | No | Default `{}`. **Email-only** variables (used for `subject`, `bodyContent`, and attachment `filenameRule`). Validated against email `inputSchema`. |
 | `attachments` | array | When template has slots | Slot-ordered `[{pdfTemplateId, data?}]` matching the template version's defined slots in exact count and `pdfTemplateId` order (**no runtime slot override**). Pass `data: {}` (or omit `data`) on any slot to skip validating, rendering, attaching, and billing that PDF. Omit or pass `[]` only when the template defines 0 slots. See §4. |
@@ -40,7 +40,7 @@ An address is trimmed and must be non-empty, ≤ 254 characters, contain no whit
 
 ### 2.2 Synchronous checks (before `202`)
 
-In order: bearer key (`401`) → `email` scope (`403 insufficient_scope`) → plan gate (`403 plan_email_not_supported`) → workspace rate limit (`429`) → `Idempotency-Key` → `emailTemplateId`, `to`, `cc`, `replyTo` → template existence/enabled/active version → route preflight → email `data` + slot-ordered `attachments` validation (skipping `{}` slots) → object-storage availability → temporary payload write (`schemaVersion: 2`) → atomic quota reservation (`active_pdf_count` PDFs, `1` email) → `batch_jobs`/`batch_job_items`/audit/outbox/idempotency writes. Failures charge nothing. Quota shortage → `429 quota_exceeded` with `metric: "pdf" | "email"`.
+In order: bearer key (`401`) → `email` scope (`403 insufficient_scope`) → plan gate (`403 plan_email_not_supported`) → workspace rate limit (`429`) → `Idempotency-Key` → `emailTemplateId`, `to`, `cc`, `replyTo` → template existence/enabled/active version → route preflight → email `data` + slot-ordered `attachments` validation (skipping `{}` slots) → object-storage availability → temporary payload write (`schemaVersion: 2`) → atomic quota reservation (`active_pdf_count` PDFs, `1 + unique cc` email credits) → `batch_jobs`/`batch_job_items`/audit/outbox/idempotency writes. Failures charge nothing. Quota shortage → `429 quota_exceeded` with `metric: "pdf" | "email"`.
 
 ### 2.3 Response `202 Accepted`
 
@@ -87,7 +87,7 @@ Headers: same as single delivery, including optional `Idempotency-Key`. There is
 | `versionId` | string \| null | No | Same as single |
 | `recipients` | array | Yes | `1..=max_batch_size` (Pro **100**, Business **200**; Free blocked). Empty → `400 invalid_template_params`; over limit → `400 batch_limit_exceeded` (`maxBatchSize`). |
 | `recipients[].to` | string | Yes | Valid address. Invalid `to` is collected into 422 `fields[]`. |
-| `recipients[].cc` | string[] | No | Same de-dupe and ≤ 10 rule as single. Invalid `cc` fails immediately with `400`. |
+| `recipients[].cc` | string[] | No | Same de-dupe and ≤ 50 rule as single (each unique CC counts as 1 email quota credit). Invalid `cc` fails immediately with `400`. |
 | `recipients[].replyTo` | string \| null | No | Valid address; overrides channel `reply_to` for that recipient |
 | `recipients[].data` | object | No | Default `{}`; **email-only** variables for this recipient |
 | `recipients[].attachments` | array | When template has slots | Per-recipient slot-ordered `[{pdfTemplateId, data?}]` matching the template version's slots. Each recipient can skip any slot independently with `data: {}`. |
@@ -98,7 +98,7 @@ Behavior:
 - **All-or-nothing validation.** Every recipient's email `data` and per-slot `attachments[]` are validated before anything is queued. Any error rejects the whole batch with `0` quota (`422 schema_validation_failed`, `fields[]` up to 50 entries with `index`).
 - **Reservation**: `need_pdf = sum(active non-skipped PDF slots across all recipients)`, `need_email = recipients.length`. If quota is insufficient → `429 quota_exceeded`.
 - **Queues**: ≤ 50 recipients → small batch queue, > 50 → large batch queue. Respects workspace concurrency gate (Pro 5 / Business 15) and per-channel pacing.
-- **Per-recipient settlement**: each recipient bills `1` email plus only **its own** active (non-skipped) PDF count on success; failed recipients release their reservation.
+- **Per-recipient settlement**: each recipient bills `1 + unique cc` email credits plus only **its own** active (non-skipped) PDF count on success; failed recipients release their reservation.
 
 **Response `202 Accepted`**:
 
@@ -203,7 +203,7 @@ Example single-delivery response:
 
 ## 6. Billing semantics
 
-Each delivered message charges **1 email** plus **1 PDF per active (non-skipped) attachment slot** (`data != {}`).
+Each delivered message charges **`1 + unique cc` email credits** plus **1 PDF per active (non-skipped) attachment slot** (`data != {}`).
 
 | Stage / outcome | Reservation | `billed.pdf` | `billed.email` | Job status |
 | --- | --- | --- | --- | --- |
@@ -211,7 +211,7 @@ Each delivered message charges **1 email** plus **1 PDF per active (non-skipped)
 | Worker early failure (template/PDF/version invalid) | Released | 0 | 0 | `failed` |
 | Attachment render failure or `attachments_size_exceeded` | Released | 0 | 0 | `failed` (or item failed) |
 | Synchronous send failure | Released | 0 | 0 | `failed` / item failed |
-| Provider accepts (`250 OK`) | Committed | active PDFs for that recipient | 1 | `succeeded` / per-item |
+| Provider accepts (`250 OK`) | Committed | active PDFs for that recipient | `1 + unique cc` | `succeeded` / per-item |
 | Batch with partial failures | Settled per recipient | sum of active PDFs for sent items | sent count | `partial_failed` |
 | Later async hard bounce/complaint webhook | No change | **not refunded** | **not refunded** | `deliverySummary` updated |
 

@@ -27,7 +27,7 @@
  * 3. Every JSON file under `skills/` (especially `skills/** /examples/`) parses.
  * 4. Plans / limits consistency: plan tables and prose plan triples are extracted and
  *    compared with the embedded canonical values, cross-skill contradictions are
- *    reported, and non-plan limits (preview 30/h, cc <= 10, attachments <= 10, 18 MiB,
+ *    reported, and non-plan limits (preview 30/h, cc <= 50, attachments <= 10, 18 MiB,
  *    50/100 pages, 2 MiB / 512 KiB, 25 versions, 100 logs, 200 WebP, 60 token req/min)
  *    are checked for wrong values.
  * 5. MCP tool list: all 28 canonical tool names must be documented; invented tool-like
@@ -1288,7 +1288,7 @@ function checkNumericFacts(markdownFiles) {
   }
 
   forEachPlainLine(markdownFiles, ({ file, line, lineNo }) => {
-    // --- cc recipients (<= 10 unique) ---
+    // --- cc recipients (<= 50 unique) ---
     {
       const reList = [
         /\bcc\b[^。\n]{0,30}?(?:≤|<=|最多|至多|不超过|上限(?:为)?|max(?:imum)?(?:\s+(?:of|is))?|up to|at most|limit(?:ed)?\s+(?:to|of)?)\s*(?:为|是)?\s*(\d+)/gi,
@@ -1300,15 +1300,15 @@ function checkNumericFacts(markdownFiles) {
           const n = Number(m[1]);
           const before = line.slice(Math.max(0, m.index - 16), m.index);
           if (/to\s*\+\s*$/i.test(before)) continue; // handled by total-recipients check
-          if (n === 11 && /to\s*\+/i.test(before)) continue;
+          if (n === 51 && /to\s*\+/i.test(before)) continue;
           const after = line.slice(m.index + m[0].length, m.index + m[0].length + 18);
-          // "cc (≤ 11 total)" describes the total, not the cc cap.
+          // "cc (≤ 51 total)" describes the total, not the cc cap.
           if (/^\s*(?:total|in\s+total|总计|合计|combined|recipients?)/i.test(after)) continue;
           noteCheck();
-          if (n !== 10) flagWrong('cc recipients per email', file, lineNo, '10', n, ctx(line, m.index));
+          if (n !== 50) flagWrong('cc recipients per email', file, lineNo, '50', n, ctx(line, m.index));
         }
       }
-      // Total recipients `to + cc <= 11`.
+      // Total recipients `to + cc <= 51`.
       const totalPatterns = [
         /(?:to\s*\+\s*cc|收件人\s*\+?\s*抄送)[^。\n]{0,25}?(?:≤|<=|最多|至多|at most|up to|max(?:imum)?)?\s*(?:为|是)?\s*(\d+)/gi,
         /(\d+)\s*(?:unique\s+)?(?:recipients?|收件人)\s*(?:total|总计|合计|in\s+total|per\s+message)/gi,
@@ -1318,7 +1318,7 @@ function checkNumericFacts(markdownFiles) {
         while ((tm = totalRe.exec(line))) {
           const n = Number(tm[1]);
           noteCheck();
-          if (n !== 11) flagWrong('total recipients to + cc per email', file, lineNo, '11', n, ctx(line, tm.index));
+          if (n !== 51) flagWrong('total recipients to + cc per email', file, lineNo, '51', n, ctx(line, tm.index));
         }
       }
     }
@@ -2133,7 +2133,7 @@ Checks:
   2. Relative Markdown links/images and reference definitions
   3. JSON files (all skills/**/*.json, especially examples/)
   4. Plan/limit consistency across skills vs embedded canonical plan definitions
-     plus preview 30/h, cc<=10, attachments<=10, 18 MiB, 50/100 pages, 2 MiB/512 KiB,
+     plus preview 30/h, cc<=50, attachments<=10, 18 MiB, 50/100 pages, 2 MiB/512 KiB,
      25 versions, 100 logs, 200 WebP, 60 token/min
   5. MCP tools: all 28 canonical tool names must be documented; invented tool-like names warned
   6. Open API endpoints: all 28 canonical endpoints must be documented;

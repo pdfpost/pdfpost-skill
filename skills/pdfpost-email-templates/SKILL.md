@@ -74,7 +74,7 @@ Use `get_workspace` first; the MCP tool names are listed in parentheses. Base UR
 4. **Read it back, then iterate.** `get_email_template_version` / `GET /api/v1/email-templates/{id}/versions/{versionId}` returns full content plus per-slot PDF schemas. Update with `update_email_template_draft` / `PUT .../versions/{versionId}` — this is a **full replacement**: `subject`, `bodyFormat`, `bodyContent`, and `variables` are required; omitted `attachments` → `[]`, `sampleData` → `{}`, `changelog` → `""`. To start from an existing active/published version instead, call `create_email_template_version` / `POST .../versions` with `sourceVersionId` (clone) or direct content fields. See [draft-update-request.json](examples/draft-update-request.json).
 5. **Duplicate PDF templates & slot order.** The same `pdfTemplateId` may be mounted multiple times on one email template (for example two invoices from one template). Slots are strictly ordered (`slotIndex: 0..9`) and keep completely independent schemas — no variable renaming or isolation path is needed.
 6. **Hand off to the console.** A human must: bind the template to a channel or routing rule if not already bound (first publish requires it), **publish** the draft (`POST /api/email-templates/{id}/versions/{versionId}/publish`; the **first publish auto-enables** the template), and optionally preview/test-send (`test-deliver`; free, 0 quota). Then check `get_email_template` → `enabled: true`, `activeVersionId` set, and inspect email `inputSchema` plus each `attachments[].inputSchema`.
-7. **Deliver.** `deliver_email` / `POST /api/v1/deliver` for one `to` plus up to 10 `cc`, email-only `data`, and slot-ordered `attachments: [{pdfTemplateId, data?}]`. `deliver_email_batch` / `POST /api/v1/deliver/batch` puts `data` and `attachments` inside each `recipients[]` entry (`1..max_batch_size`, no top-level `attachments`). Both return `202` + `jobId`; persist it and poll `get_job` / `GET /api/v1/jobs/{jobId}` with backoff until `succeeded`, `partial_failed`, or `failed`.
+7. **Deliver.** `deliver_email` / `POST /api/v1/deliver` for one `to` plus up to 50 `cc`, email-only `data`, and slot-ordered `attachments: [{pdfTemplateId, data?}]`. `deliver_email_batch` / `POST /api/v1/deliver/batch` puts `data` and `attachments` inside each `recipients[]` entry (`1..max_batch_size`, no top-level `attachments`). Both return `202` + `jobId`; persist it and poll `get_job` / `GET /api/v1/jobs/{jobId}` with backoff until `succeeded`, `partial_failed`, or `failed`.
 8. **Inspect logs.** `get_email_template_logs` / `GET /api/v1/email-templates/{id}/logs` returns recent audit rows (≤ 100, plan retention window, recipients masked). `logs:read` scope required.
 
 Example delivery for the order-confirmation template after publish (the invoice template's delivery payload is [delivery-request.json](examples/delivery-request.json)):
@@ -95,7 +95,7 @@ Example delivery for the order-confirmation template after publish (the invoice 
 - **Batch `attachments` are per recipient**: `POST /api/v1/deliver/batch` has **no top-level `attachments` field**. Each item in `recipients[]` passes its own email-only `data` and slot-ordered `attachments[]`, so different recipients in one batch can render different subsets of PDFs using `data: {}`.
 - **Routing precedence**: explicit `channelId` or `routingRuleId` (mutually exclusive — both returns `400 invalid_deliver_routing`) overrides the template's binding; omit both to use the template binding. API overrides must belong to the workspace.
 - **Routing behavior**: a single channel or a `single` rule never fails over. A `random_pool` rule picks a healthy channel at random and retries once on another healthy channel only for channel/transport-level errors (`429`/`5xx`, timeouts, SMTP `421/450/451`, auth failures). Recipient rejection (`550`/`551`/`553`) and payload-too-large (`552`) are never failed over.
-- **Async + billing**: submission reserves quota `(active non-skipped PDF slots, 1 email)` per message; a synchronous send failure or attachment render failure releases the reservation (`billed.pdf = 0`, `billed.email = 0`). A `250 OK` commits the charge. A later webhook hard bounce does **not** refund quota — it only updates `deliverySummary` (`delivered`/`bounced`/`complained`) and the audit/item status. Batch settles per successfully sent recipient.
+- **Async + billing**: submission reserves quota `(active non-skipped PDF slots, 1 + unique cc email credits)` per message; a synchronous send failure or attachment render failure releases the reservation (`billed.pdf = 0`, `billed.email = 0`). A `250 OK` commits the charge. A later webhook hard bounce does **not** refund quota — it only updates `deliverySummary` (`delivered`/`bounced`/`complained`) and the audit/item status. Batch settles per successfully sent recipient.
 - **Job view**: `GET /api/v1/jobs/{jobId}` returns `status`, `total`, `completed`, `failed`, `progressPct`, `billed {pdf, email}`, `deliverySummary {queued, sending, delivered, bounced, complained, failed}`, `totalErrors`, and up to 100 `errors[]` (`index`, `errorCode`, `message`). For a `single_deliver` job, `messageId`, `channelId`, and `routingMatchedBy` are included once available.
 - Full payloads, routing/channel rules, test-deliver, webhooks, circuit breaker, and logs: [delivery-and-routing.md](references/delivery-and-routing.md).
 
@@ -104,7 +104,7 @@ Example delivery for the order-confirmation template after publish (the invoice 
 | Item | Limit | Notes |
 | --- | --- | --- |
 | Plan | Pro / Business only | Free: `403 plan_email_not_supported` |
-| Billing per message | 1 email + active PDFs | 1 email charge per sent message + 1 PDF charge per non-skipped attachment |
+| Billing per message | `1 + unique cc` email + active PDFs | `1 + unique cc` email credits per sent message + 1 PDF charge per non-skipped attachment |
 | `name` | 1..=80 chars (trimmed) | `description` ≤ 500; `changelog` ≤ 500 |
 | `subject` | ≤ 500 chars | No `\r`, `\n`, or `\0`; trimmed; rendered subject truncated to 500 |
 | `bodyContent` | ≤ 512 KiB (bytes) | Email `sampleData` ≤ 512 KiB, must be a JSON object |
@@ -113,7 +113,7 @@ Example delivery for the order-confirmation template after publish (the invoice 
 | Attachment PDF | enabled + active version | Optional `pdfVersionId` pin must be `active`/`published` |
 | `filenameRule` | 1..=240 chars | Interpolated from email `data`; sanitized result ≤ 180 chars incl. `.pdf` |
 | Rendered attachments | ≤ 18 MiB total per message | Over limit aborts before sending and releases quota |
-| Recipients per message | 1 `to` + ≤ 10 unique `cc` (≤ 11 total) | Batch size: Pro 100, Business 200 (`max_batch_size`) |
+| Recipients per message | 1 `to` + ≤ 50 unique `cc` (≤ 51 total) | Batch size: Pro 100, Business 200 (`max_batch_size`) |
 | Version list | ≤ 25 latest | Draft first, then version number/created time descending |
 | Logs | ≤ 100 rows per request | Clipped to plan retention (`retentionDays`) |
 | Workspace rate limit | Free 20 / Pro 45 / Business 90 rpm | `429 rate_limit_exceeded` with `retryAfterSecs` |
